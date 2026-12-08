@@ -89,7 +89,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the board carries it. */
-export const MODEL_VERSION = 'radar-2.1';
+export const MODEL_VERSION = 'radar-3.0';
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -131,6 +131,12 @@ export interface BoardRow {
   segment: 'watchlist' | 'pre-token';
   age_days: number | null;
   implied_value_usd: number;
+  conditional_value_usd: number;
+  peer_odds: number;
+  rank_lo: number;
+  rank_hi: number;
+  farm_net_per_hour_usd: number;
+  farm_verdict: string;
   reason: string;
   model: RowModel;
   farm_steps: string[];
@@ -150,6 +156,12 @@ export interface RadarRow {
   listed_at: string | null;
   age_days: number | null;
   implied_value_usd: number;
+  conditional_value_usd: number;
+  peer_odds: number;
+  rank_lo: number;
+  rank_hi: number;
+  farm_net_per_hour_usd: number;
+  farm_verdict: string;
   on_watchlist: boolean;
   segment: 'watchlist' | 'pre-token';
   reason: string;
@@ -201,6 +213,7 @@ export interface RadarData {
   live_size: number;
   product_size: number;
   weights: ModelWeights;
+  evidence: Evidence;
   rows: RadarRow[];
   live: LiveRow[];
   products: LiveRow[];
@@ -358,6 +371,109 @@ export interface BoardSummary {
   live_size: number;
 }
 
+
+// ------------------------------------------------------------------ v3 evidence model
+export interface Evidence {
+  huber_intercept: number; huber_slope: number; huber_scale: number; live_usable: number;
+  huber_heldout_median_log_error: number; baseline_heldout_median_log_error: number;
+  odds_auc_heldout: number; odds_brier_heldout: number; odds_n: number;
+  bootstrap_reps: number;
+  integrity: { protocols: number; pre_token: number; live: number; live_usable: number; missing_category: number; missing_listed_at: number; missing_change_7d: number; duplicate_slugs: number; watchlist_covered: number; watchlist_size: number };
+  farm_assumptions: string;
+}
+interface Fit { a: number; b: number; scale: number }
+function huberFit(data: SnapshotProtocol[]): Fit {
+  const x = data.map(p => Math.log(p.tvl_usd)); const y = data.map(p => Math.log(p.mcap_usd!));
+  const wls = (w: number[]) => { const sw=w.reduce((a,b)=>a+b,0); const mx=w.reduce((a,wi,i)=>a+wi*x[i]!,0)/sw; const my=w.reduce((a,wi,i)=>a+wi*y[i]!,0)/sw;
+    const b=w.reduce((a,wi,i)=>a+wi*(x[i]!-mx)*(y[i]!-my),0)/w.reduce((a,wi,i)=>a+wi*(x[i]!-mx)**2,0); return {a:my-b*mx,b}; };
+  let {a,b}=wls(x.map(()=>1)); let scale=1;
+  for(let it=0;it<60;it++){ const r=y.map((yi,i)=>yi-(a+b*x[i]!)); const med=median(r,0);
+    scale=1.4826*median(r.map(v=>Math.abs(v-med)),1)||1; const c=1.345*scale;
+    const w=r.map(v=>Math.abs(v)<=c?1:c/Math.abs(v)); const n=wls(w);
+    if(Math.abs(n.a-a)+Math.abs(n.b-b)<1e-10){a=n.a;b=n.b;break;} a=n.a;b=n.b; }
+  return {a,b,scale};
+}
+function residualMults(snapshot: Snapshot, fit: Fit, key:(p:SnapshotProtocol)=>string): Map<string,number> {
+  const groups=new Map<string,number[]>();
+  for(const p of snapshot.protocols){ if(isPreToken(p)||!p.mcap_usd||p.mcap_usd<=0||p.tvl_usd<=0) continue;
+    const r=Math.log(p.mcap_usd)-(fit.a+fit.b*Math.log(p.tvl_usd)); const k=key(p);
+    (groups.get(k)??groups.set(k,[]).get(k)!).push(r); }
+  const out=new Map<string,number>();
+  for(const [k,xs] of groups){ const shrunk=(xs.length*median(xs,0))/(xs.length+12); out.set(k,Math.exp(clamp(shrunk,-0.7,0.7))); }
+  return out;
+}
+function tokenRates(data: SnapshotProtocol[], key:(p:SnapshotProtocol)=>string): Map<string,number> {
+  const g=new Map<string,[number,number]>(); let pos=0;
+  for(const p of data){ const y=isPreToken(p)?0:1; pos+=y; const k=key(p); const v=g.get(k)??[0,0]; v[0]+=y; v[1]++; g.set(k,v); }
+  const base=data.length?pos/data.length:0.5; const out=new Map<string,number>();
+  for(const [k,v] of g) out.set(k,(v[0]+10*base)/(v[1]+10)); return out;
+}
+interface OddsModel { w:number[]; cat:Map<string,number>; chain:Map<string,number> }
+function oddsFeatures(p:SnapshotProtocol, asOf:string, m:OddsModel): number[] {
+  const age=ageDays(asOf,p.listed_at)??365;
+  return [1, Math.log10(Math.max(p.tvl_usd,1))-8, Math.min(age,3000)/1000,
+    clamp(finite(p.change_7d,0),-60,120)/100,
+    m.cat.get(p.category??'Uncategorised')??0.5, m.chain.get(chainOf(p))??0.5];
+}
+function trainOdds(data:SnapshotProtocol[], asOf:string): OddsModel {
+  const m:OddsModel={w:[0,0,0,0,0,0],cat:tokenRates(data,p=>p.category??'Uncategorised'),chain:tokenRates(data,p=>chainOf(p))};
+  const X=data.map(p=>oddsFeatures(p,asOf,m)); const Y=data.map(p=>isPreToken(p)?0:1);
+  for(let it=0;it<1200;it++){ const g=[0,0,0,0,0,0];
+    for(let i=0;i<X.length;i++){ const z=clamp(X[i]!.reduce((a,xi,j)=>a+xi*m.w[j]!,0),-30,30); const pr=1/(1+Math.exp(-z));
+      for(let j=0;j<6;j++) g[j]+=(pr-Y[i]!)*X[i]![j]!/X.length; }
+    for(let j=1;j<6;j++) g[j]+=m.w[j]!/X.length;
+    for(let j=0;j<6;j++) m.w[j]-=0.5*g[j]!; }
+  return m;
+}
+function peerOdds(p:SnapshotProtocol, asOf:string, m:OddsModel): number {
+  const z=clamp(oddsFeatures(p,asOf,m).reduce((a,xi,j)=>a+xi*m.w[j]!,0),-30,30);
+  return 1/(1+Math.exp(-z));
+}
+function evaluate(snapshot:Snapshot): {huberErr:number;baseErr:number;auc:number;brier:number} {
+  const live=snapshot.protocols.filter(p=>!isPreToken(p)&&p.mcap_usd&&p.mcap_usd>0&&p.tvl_usd>0).sort((a,b)=>a.slug<b.slug?-1:1);
+  const errs:number[]=[]; const base:number[]=[];
+  for(let k=0;k<5;k++){ const test=live.filter((_,i)=>i%5===k); const train=live.filter((_,i)=>i%5!==k); const f=huberFit(train);
+    for(const p of test){ errs.push(Math.abs(Math.log(p.mcap_usd!)-(f.a+f.b*Math.log(p.tvl_usd))));
+      base.push(Math.abs(Math.log(p.mcap_usd!)-Math.log(p.tvl_usd*0.2))); } }
+  const all=[...snapshot.protocols].filter(p=>p.tvl_usd>0).sort((a,b)=>a.slug<b.slug?-1:1);
+  const preds:[number,number][]=[];
+  for(let k=0;k<5;k++){ const test=all.filter((_,i)=>i%5===k); const train=all.filter((_,i)=>i%5!==k);
+    const m=trainOdds(train,snapshot.as_of);
+    for(const p of test) preds.push([peerOdds(p,snapshot.as_of,m),isPreToken(p)?0:1]); }
+  const pos=preds.filter(x=>x[1]===1).map(x=>x[0]); const neg=preds.filter(x=>x[1]===0).map(x=>x[0]);
+  let wins=0; for(const a of pos) for(const b of neg) wins+=a>b?1:a===b?0.5:0;
+  return {huberErr:median(errs,0),baseErr:median(base,0),auc:wins/(pos.length*neg.length),
+    brier:preds.reduce((a,x)=>a+(x[0]-x[1])**2,0)/preds.length};
+}
+function farmEconomics(p:SnapshotProtocol, conditional:number, odds:number, age:number|null): {netPerHour:number;verdict:string} {
+  const capital=capitalFor(p.tvl_usd); const hold=holdDaysFor(age);
+  const gasTotal=chainOf(p)==='Ethereum'?42:8;
+  const hours=1+ (hold/7)*0.5;
+  const pool=0.05*conditional; const share=Math.min(capital/Math.max(p.tvl_usd,1),0.001);
+  const gross=odds*pool*share; const net=gross-gasTotal-0.04*capital*(hold/365);
+  const netPerHour=net/hours;
+  return {netPerHour:round2(netPerHour), verdict: netPerHour>=5?'FARM':netPerHour>=-2?'WATCH':'SKIP'};
+}
+let cachedEvidence: Evidence|null=null; let cachedKey='';
+export function buildEvidence(snapshot:Snapshot): Evidence {
+  const key=snapshot.as_of+snapshot.protocols.length;
+  if(cachedEvidence&&cachedKey===key) return cachedEvidence;
+  const live=snapshot.protocols.filter(p=>!isPreToken(p)&&p.mcap_usd&&p.mcap_usd>0&&p.tvl_usd>0);
+  const fit=huberFit(live); const ev=evaluate(snapshot);
+  const slugs=new Set<string>(); let dup=0; for(const p of snapshot.protocols){ if(slugs.has(p.slug)) dup++; slugs.add(p.slug); }
+  cachedEvidence={ huber_intercept:round4(fit.a), huber_slope:round4(fit.b), huber_scale:round4(fit.scale), live_usable:live.length,
+    huber_heldout_median_log_error:round4(ev.huberErr), baseline_heldout_median_log_error:round4(ev.baseErr),
+    odds_auc_heldout:round4(ev.auc), odds_brier_heldout:round4(ev.brier), odds_n:snapshot.protocols.length, bootstrap_reps:200,
+    integrity:{ protocols:snapshot.protocols.length, pre_token:snapshot.protocols.filter(isPreToken).length,
+      live:snapshot.protocols.filter(p=>!isPreToken(p)).length, live_usable:live.length,
+      missing_category:snapshot.protocols.filter(p=>p.category===null).length,
+      missing_listed_at:snapshot.protocols.filter(p=>p.listed_at===null).length,
+      missing_change_7d:snapshot.protocols.filter(p=>p.change_7d===null).length,
+      duplicate_slugs:dup, watchlist_covered:snapshot.watchlist.filter(s=>slugs.has(s)).length, watchlist_size:snapshot.watchlist.length },
+    farm_assumptions:'Airdrop pool scenario = 5% of conditional value; user share = capital/TVL capped at 0.1%; costs = chain gas + 4% annual capital cost; hours = setup + weekly upkeep.' };
+  cachedKey=key; return cachedEvidence;
+}
+
 /** The protocols the board ranks, strongest first, with ranks 1..n: every pre-token protocol. */
 export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL, weights: ModelWeights = deriveWeights(snapshot, model)): BoardRow[] {
   const index = new Map(snapshot.protocols.map((p) => [p.slug, p]));
@@ -376,11 +492,36 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL, we
     if (!chosen.has(p.slug) && isCandidate(p)) chosen.set(p.slug, p);
   }
   const watchlist = new Set(snapshot.watchlist);
-  const scored = [...chosen.values()].map((p) => {
+  const liveUsable = snapshot.protocols.filter(p=>!isPreToken(p)&&p.mcap_usd&&p.mcap_usd>0&&p.tvl_usd>0);
+  const fit = huberFit(liveUsable);
+  const catMult = residualMults(snapshot, fit, p=>p.category??'Uncategorised');
+  const chainMult = residualMults(snapshot, fit, p=>chainOf(p));
+  const oddsModel = trainOdds(snapshot.protocols.filter(p=>p.tvl_usd>0), snapshot.as_of);
+  const condOf = (p:SnapshotProtocol, f:Fit) => {
     const m = impliedValue(p, snapshot.as_of, model, weights);
-    return { p, m };
+    const huberVal = Math.exp(f.a + f.b*Math.log(Math.max(p.tvl_usd,1)));
+    const conditional = huberVal * (catMult.get(p.category??'Uncategorised')??1) * (chainMult.get(chainOf(p))??1) * m.growthMult * m.maturityMult;
+    return { m, conditional };
+  };
+  const scored = [...chosen.values()].map((p) => {
+    const { m, conditional } = condOf(p, fit);
+    const odds = peerOdds(p, snapshot.as_of, oddsModel);
+    const implied = Math.max(1, Math.round(conditional * odds));
+    return { p, m: { ...m, implied }, conditional: Math.round(conditional), odds };
   });
   scored.sort((a, b) => b.m.implied - a.m.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
+  // Bootstrap rank ranges: resample live training rows (seeded RNG), refit Huber, re-rank by EV.
+  let seed = 123456789; const rand = () => { seed = (seed*1103515245+12345)%2147483648; return seed/2147483648; };
+  const rankSamples = new Map<string, number[]>(scored.map(x=>[x.p.slug,[]]));
+  for(let rep=0; rep<200; rep++){
+    const sample = liveUsable.map(()=>liveUsable[Math.floor(rand()*liveUsable.length)]!);
+    const f = huberFit(sample);
+    const evs = scored.map(x=>({slug:x.p.slug, ev: condOf(x.p,f).conditional * x.odds}));
+    evs.sort((a,b)=>b.ev-a.ev);
+    evs.forEach((e,i)=>rankSamples.get(e.slug)!.push(i+1));
+  }
+  const rankRange = (slug:string) => { const xs=[...rankSamples.get(slug)!].sort((a,b)=>a-b);
+    return { lo: xs[Math.floor(0.1*xs.length)]!, hi: xs[Math.floor(0.9*xs.length)]! }; };
   return scored.map((s, i) => {
     const p = s.p;
     const onWatchlist = watchlist.has(p.slug);
@@ -402,7 +543,13 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL, we
       segment: onWatchlist ? ('watchlist' as const) : ('pre-token' as const),
       age_days: s.m.age,
       implied_value_usd: s.m.implied,
-      reason: rowReason(p, s.m),
+      conditional_value_usd: s.conditional,
+      peer_odds: round4(s.odds),
+      rank_lo: rankRange(p.slug).lo,
+      rank_hi: rankRange(p.slug).hi,
+      farm_net_per_hour_usd: farmEconomics(p, s.conditional, s.odds, s.m.age).netPerHour,
+      farm_verdict: farmEconomics(p, s.conditional, s.odds, s.m.age).verdict,
+      reason: rowReason(p, s.m) + ` Peer odds ${Math.round(s.odds*100)}%, rank range ${rankRange(p.slug).lo}-${rankRange(p.slug).hi}, farm ${farmEconomics(p, s.conditional, s.odds, s.m.age).verdict} $${farmEconomics(p, s.conditional, s.odds, s.m.age).netPerHour}/h. `,
       model: {
         base_multiple: model.base_multiple,
         growth_pct: s.m.growthPct,
@@ -718,6 +865,12 @@ export function radarRow(row: BoardRow): RadarRow {
     listed_at: row.listed_at,
     age_days: row.age_days,
     implied_value_usd: row.implied_value_usd,
+    conditional_value_usd: row.conditional_value_usd,
+    peer_odds: row.peer_odds,
+    rank_lo: row.rank_lo,
+    rank_hi: row.rank_hi,
+    farm_net_per_hour_usd: row.farm_net_per_hour_usd,
+    farm_verdict: row.farm_verdict,
     on_watchlist: row.on_watchlist,
     segment: row.segment,
     reason: row.reason,
@@ -751,6 +904,7 @@ export function buildRadar(snapshot: Snapshot, model: ModelConstants = MODEL): {
     live_size: live.length,
     product_size: products.length,
     weights,
+    evidence: buildEvidence(snapshot),
     rows: board.map(radarRow),
     live,
     products,

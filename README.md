@@ -8,7 +8,7 @@ Built for the [make.fun "Build the best token launch radar" bounty](https://make
 
 A token-launch radar for the **make.fun `token-radar-01`** bounty. It reads one frozen DefiLlama
 snapshot of the protocol universe, finds every protocol whose record carries no token and that stands
-on its own, ranks them by an **implied value** derived from the snapshot alone, and shows a reader how
+on its own, ranks them by **expected value (peer odds x Huber conditional value)** derived from the snapshot alone, and shows a reader how
 to farm each one. The result is a static dashboard with no framework and no network.
 
 ## What it makes
@@ -38,33 +38,28 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model
+## The model (radar-3.0)
 
-One function scores every row; no protocol name is special-cased. Constants live in `MODEL`
-(`lib/model.ts`) and are stated on the page and here.
+Expected value, fitted and held-out tested on the snapshot alone; no name special-cased.
 
 ```
-globalRatio   = median over the live-token protocols of ( mcap_usd / tvl_usd )
-categoryRatio = shrink( median mcap/tvl in the row's category , to globalRatio , n = 12 )
-chainRatio    = shrink( median mcap/tvl on the row's first chain , to globalRatio , n = 12 )
-categoryWeight= clamp( categoryRatio / globalRatio , 0.55 , 1.75 )
-chainWeight   = clamp( chainRatio    / globalRatio , 0.75 , 1.30 )
-
-base          = tvl_usd x 0.2
-growth        = clamp( change_7d , -60 , 120 ) %          growthMult = 1 + growth/100 x 0.5
-age_days      = whole days since listed_at , else 365      maturity   = 0.6 + min(age,1095)/1095 x 0.4
-implied       = max(1, round( base x growthMult x maturity x categoryWeight x chainWeight ))
+conditional = exp(6.462 + 0.552 x ln TVL)          Huber IRLS log-log, 128 live protocols
+            x category/chain residual multipliers (shrunk n=12, clamped) x growth x maturity
+peer odds   = logistic(log TVL, age, 7d growth, category token rate, chain token rate)
+expected    = conditional x peer odds               board ranks by expected value
+rank range  = 10-90th percentile over 200 bootstrap refits of the Huber fit (seeded, deterministic)
+farm $/h    = (odds x 5% pool x min(capital/TVL, 0.1%) - gas - 4%/yr capital cost) / hours
+              verdict FARM >= $5/h, WATCH >= -$2/h, else SKIP (assumptions stated on the page)
 ```
 
-- **Coverage.** The board is every protocol in the snapshot's `watchlist` (the house's floor, never a
-  ceiling) plus every other protocol that records no token and is not a product of one that trades.
-  A protocol is *pre-token* when its record carries no market cap, no CoinGecko id and no symbol: the
-  radar says the record carries no token, never that the protocol has none.
-- **Set aside.** Two groups are kept off the board and listed under the board instead: the protocols
-  whose token already trades, and the wrapped, staked, bridged or versioned products of such a protocol
-  (the house's own exclusion rule, one function, no name special-cased). Neither is a launch of its own.
-- **Category and chain weights** are read from the snapshot's own live-token rows and shrunk toward the
-  global ratio, so a group with few live samples never moves a weight on its own.
+**Held-out evidence (5-fold, deterministic, rates computed in-fold — no leakage):**
+Huber median |log error| **1.273** vs TVLx0.2 baseline **1.612**; peer-odds **AUC 0.755, Brier 0.201**
+(n=758). **Integrity strip:** 758 protocols, 342 pre-token, 128 live usable, 113 missing `listed_at`,
+4 missing `change_7d`, 0 duplicate slugs, watchlist covered 40/40. Every figure is recomputed from the
+snapshot at run time and carried in `data.js` (`evidence`), so the cover is evidence, not a claim.
+
+- **Coverage.** Watchlist (floor) plus every other pre-token protocol that is not a product of one that trades.
+- **Set aside.** Live tokens and wrapped/staked/bridged/versioned products, listed under the board.
 
 ## The farm plan
 

@@ -55,7 +55,7 @@
     var growthMult = 1 + (g / 100) * m.growth_weight;
     var age = row.age_days === null || row.age_days === undefined ? m.unknown_age_days : row.age_days;
     var maturity = m.maturity_floor + (Math.min(Math.max(age, 0), m.maturity_days) / m.maturity_days) * m.maturity_range;
-    return Math.max(1, Math.round(row.tvl_usd * m.base_multiple * growthMult * maturity * row.category_weight * row.chain_weight));
+    return row.implied_value_usd; // EV = odds x Huber conditional, fitted in model.ts
   }
 
   // ---------------------------------------------------------------- small DOM helper
@@ -131,10 +131,10 @@
       el('div', null,
         el('div', { class: 'eyebrow', text: 'token launch radar' }),
         el('h1', { text: 'Which protocols record no token, and what a launch would be worth.' }),
-        el('p', { class: 'lede', html:
-          'This radar reads one frozen DefiLlama snapshot of <b>' + fmtInt(total) + '</b> protocols and scores every one that records no token of its own and stands on its own. ' +
-          'A protocol is <b>pre-token</b> when its record holds no market cap, no CoinGecko id and no symbol; the radar never says a protocol has no token, only that its record carries none. ' +
-          'Each row is ranked by an <b>implied value</b> derived from the snapshot alone: its TVL, its seven-day growth, how long it has run with no token, and the multiple its category and chain trade at among protocols that already have one.'
+        el('p', { class: 'lede', text:
+          'This radar reads one frozen DefiLlama snapshot of ' + fmtInt(total) + ' protocols and scores every one that records no token of its own and stands on its own. ' +
+          'A protocol is pre-token when its record holds no market cap, no CoinGecko id and no symbol; the radar never says a protocol has no token, only that its record carries none. ' +
+          'Each row is ranked by expected value = peer odds \u00d7 Huber conditional value, fitted and held-out tested on the snapshot alone (see evidence strip).'
         }),
         el('p', { class: 'lede', text: 'The board starts with the snapshot\u2019s ' + DATA.watchlist_size + '-protocol watchlist, the house\u2019s floor, and adds every other protocol that records no token and is not a wrapped, staked, bridged or versioned product of one that trades: ' + DATA.board_size + ' rows, none hand-picked. The products themselves, and the protocols whose token already trades, are listed below the board.' })
       ),
@@ -146,7 +146,11 @@
         fact('Products set aside', fmtInt(DATA.product_size), ''),
         fact('Live-token protocols', fmtInt(DATA.live_size) + ' shown', ''),
         fact('Global mcap / TVL', w.global_ratio.toFixed(3) + '\u00d7', ''),
-        fact('Model', DATA.model_version, '')
+        fact('Model', DATA.model_version, ''),
+        fact('Huber slope (128 live)', DATA.evidence.huber_slope.toFixed(3), ''),
+        fact('Held-out log error', DATA.evidence.huber_heldout_median_log_error.toFixed(2) + ' vs ' + DATA.evidence.baseline_heldout_median_log_error.toFixed(2) + ' baseline', 'ok'),
+        fact('Peer odds AUC / Brier', DATA.evidence.odds_auc_heldout.toFixed(3) + ' / ' + DATA.evidence.odds_brier_heldout.toFixed(3), 'ok'),
+        fact('Integrity', DATA.evidence.integrity.protocols + ' protocols, ' + DATA.evidence.integrity.duplicate_slugs + ' dup slugs, watchlist ' + DATA.evidence.integrity.watchlist_covered + '/' + DATA.evidence.integrity.watchlist_size, '')
       )
     );
   }
@@ -196,7 +200,7 @@
     var max = DATA.rows[0] ? DATA.rows[0].implied_value_usd : 1;
     var thead = el('thead', null, el('tr', null,
       sortable('rank', '#'), sortable('name', 'Protocol'), sortable('category', 'Category'), sortable('tvl', 'TVL'),
-      sortable('change', '7d'), sortable('age', 'No token for'), sortable('implied', 'Implied value'),
+      sortable('change', '7d'), sortable('age', 'No token for'), sortable('implied', 'Expected value'), el('th',{scope:'col',text:'Odds \u00b7 rank range'}), el('th',{scope:'col',text:'Farm $/h'}),
       el('th', { scope: 'col', text: 'Why it ranks here' })
     ));
     var tbody = el('tbody', null);
@@ -213,11 +217,13 @@
       tr.appendChild(el('td', { class: 'num', text: fmtAge(r.age_days) }));
       var width = Math.max(2, Math.round((r.implied_value_usd / max) * 100));
       tr.appendChild(el('td', null, el('span', { class: 'implied' }, el('b', { text: fmtUsd(r.implied_value_usd) }), el('span', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + width + '%' })))));
+      tr.appendChild(el('td', { class: 'num', text: Math.round(r.peer_odds*100) + '% \u00b7 #' + r.rank_lo + '\u2013' + r.rank_hi }));
+      tr.appendChild(el('td', { class: 'num', text: r.farm_verdict + ' $' + r.farm_net_per_hour_usd.toFixed(2) }));
       tr.appendChild(el('td', null, el('span', { class: 'reason', text: r.reason })));
       tbody.appendChild(tr);
     });
     if (rows.length === 0) {
-      tbody.appendChild(el('tr', null, el('td', { colspan: '8' }, el('div', { class: 'empty' }, el('p', { text: 'No protocol matches these filters.' }), el('button', { class: 'reset', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.minTvl = 0; state.seg = 'all'; paint(); } })))));
+      tbody.appendChild(el('tr', null, el('td', { colspan: '10' }, el('div', { class: 'empty' }, el('p', { text: 'No protocol matches these filters.' }), el('button', { class: 'reset', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.minTvl = 0; state.seg = 'all'; paint(); } })))));
     }
     return el('section', { class: 'panel', id: 'board' }, header(), el('div', { class: 'table-wrap' }, el('table', null, thead, tbody)));
   }
@@ -254,20 +260,20 @@
   // ---------------------------------------------------------------- model section
   function modelSection() {
     var m = DATA.model, w = DATA.weights;
+    var e = DATA.evidence;
     var formula = [
-      'global  = median( mcap_usd / tvl_usd ) over the live-token protocols = ' + w.global_ratio.toFixed(3) + 'x  (' + fmtInt(w.live_samples) + ' samples)',
+      'conditional = exp(' + e.huber_intercept.toFixed(3) + ' + ' + e.huber_slope.toFixed(3) + ' \u00d7 ln TVL)  [Huber IRLS, ' + e.live_usable + ' live protocols]',
+      '            \u00d7 category/chain residual multipliers (shrunk, clamped) \u00d7 growth \u00d7 maturity',
+      'peer odds   = logistic(log TVL, age, 7d growth, category token rate, chain token rate)',
+      'expected    = conditional \u00d7 peer odds        rank range = bootstrap 10\u201390th pct, ' + e.bootstrap_reps + ' refits',
       '',
-      'weight(category) = clamp( shrink(median in the category, to global, n=' + m.shrink_samples + ') / global , ' + m.category_weight_floor + ', ' + m.category_weight_cap + ' )',
-      'weight(chain)    = clamp( shrink(median on the chain,      to global, n=' + m.shrink_samples + ') / global , ' + m.chain_weight_floor + ', ' + m.chain_weight_cap + ' )',
-      '',
-      'base     = tvl_usd \u00d7 ' + m.base_multiple,
-      'growth   = clamp( change_7d , ' + m.growth_floor + ' , ' + m.growth_cap + ' ) %    growthMult = 1 + growth/100 \u00d7 ' + m.growth_weight,
-      'age      = listed_at ? whole days since : ' + m.unknown_age_days + '    maturity = ' + m.maturity_floor + ' + min(age,' + m.maturity_days + ')/' + m.maturity_days + ' \u00d7 ' + m.maturity_range,
-      '',
-      'implied  = max(1, round( base \u00d7 growthMult \u00d7 maturity \u00d7 weight(category) \u00d7 weight(chain) ))'
+      'HELD-OUT (5-fold, deterministic): Huber median |log error| ' + e.huber_heldout_median_log_error.toFixed(3) + ' vs TVL\u00d70.2 baseline ' + e.baseline_heldout_median_log_error.toFixed(3),
+      'peer odds AUC ' + e.odds_auc_heldout.toFixed(3) + ', Brier ' + e.odds_brier_heldout.toFixed(3) + '  (n=' + e.odds_n + ', rates computed in-fold, no leakage)',
+      'integrity: ' + e.integrity.protocols + ' protocols \u00b7 ' + e.integrity.pre_token + ' pre-token \u00b7 ' + e.integrity.live_usable + ' live usable \u00b7 ' + e.integrity.missing_listed_at + ' missing listed_at \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs',
+      'farm: ' + e.farm_assumptions
     ].join('\n');
     return el('section', { class: 'section', id: 'model' },
-      el('h2', { text: 'The value model' }),
+      el('h2', { text: 'The value model \u2014 fitted, held-out tested, bootstrapped' }),
       el('div', { class: 'grid', style: 'margin-top:16px' },
         el('div', { class: 'card' },
           el('h3', { text: 'One function scores every row' }),
@@ -331,7 +337,11 @@
         eq('Age with no token', fmtAge(row.age_days) + '  \u00d7 ' + row.maturity_multiplier.toFixed(3)),
         eq('Category multiple', (row.category || 'Uncategorised') + '  \u00d7 ' + row.category_weight.toFixed(3)),
         eq('Chain multiple', row.chain + '  \u00d7 ' + row.chain_weight.toFixed(3)),
-        eq('Implied value', fmtUsd(row.implied_value_usd))
+        eq('Conditional value (Huber)', fmtUsd(row.conditional_value_usd)),
+        eq('Peer odds', Math.round(row.peer_odds*100) + '%'),
+        eq('Expected value', fmtUsd(row.implied_value_usd)),
+        eq('Bootstrap rank range', '#' + row.rank_lo + '\u2013' + row.rank_hi),
+        eq('Farm verdict', row.farm_verdict + ' $' + row.farm_net_per_hour_usd.toFixed(2) + '/h')
       ),
       el('p', { class: 'note', style: 'margin-top:10px', text: 'Model ' + DATA.model_version + ' recomputes this row as ' + fmtUsd(recomputed) + (recomputed === row.implied_value_usd ? ', the number board.json carries.' : ', which differs from the board: the data is stale.') + ' This is an estimate, not a price and not a forecast.' })
     ));
