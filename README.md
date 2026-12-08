@@ -17,7 +17,7 @@ to farm each one. The result is a static dashboard with no framework and no netw
   `1..N` by implied value, each row with its model inputs, a short reason and a farm plan.
 - `data.js` — the page's whole dataset, written beside the page (`window.RADAR = {...}`).
 - `dashboard/` — `index.html`, `app.css`, `app.js`: the static page, copied verbatim to the output.
-- `screenshots/` — three renders of the page: the board, a protocol's detail view, and a filtered view.
+- `screenshots/` — three renders of the page: the ranked board, the model & validation view (ablation, priced-comp scatter, odds calibration), and the full 758-protocol ledger.
 - `dossier.json` — the summary the judge reads, written last by `buildDossier` from
   `vendor/makefun-board.ts`.
 
@@ -38,27 +38,46 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model (radar-3.0)
+## The model (radar-7.1)
 
 Expected value, fitted and held-out tested on the snapshot alone; no name special-cased.
 
 ```
-conditional = exp(6.462 + 0.552 x ln TVL)          Huber IRLS log-log, 128 live protocols
-            x category/chain residual multipliers (shrunk n=12, clamped) x growth x maturity
-peer odds   = logistic(log TVL, age, 7d growth, category token rate, chain token rate)
+conditional = exp(8.780 + 0.416 x ln TVL)          Huber IRLS log-log, 94 board-like priced comps
+            x category residual multiplier (shrunk n=12) x missing-listing-date adjustment
+peer odds   = logistic(age, age^2, log TVL, 7d growth, category token rate) on 518 peers
 expected    = conditional x peer odds               board ranks by expected value
-rank range  = 10-90th percentile over 200 bootstrap refits of the Huber fit (seeded, deterministic)
-farm $/h    = (odds x 5% pool x min(capital/TVL, 0.1%) - gas - 4%/yr capital cost) / hours
-              verdict FARM >= $5/h, WATCH >= -$2/h, else SKIP (assumptions stated on the page)
+rank range  = 10-90th percentile over 200 bootstrap refits of the value model (seeded, deterministic)
+farm $/h    = (odds x 7.5% pool x 0.5 x min($10k/TVL, 0.1%) - gas) / hours (half the pool by
+              TVL share, half by activity the snapshot cannot see; deposit yield offsets carry)
+              verdict FARM >= $25/h, WATCH >= $0/h, else SKIP (assumptions stated on the page)
 ```
 
-**Held-out evidence (5-fold, deterministic, rates computed in-fold — no leakage):**
-Huber median |log error| **1.273** vs TVLx0.2 baseline **1.612**; peer-odds **AUC 0.755, Brier 0.201**
-(n=758). **Integrity strip:** 758 protocols, 342 pre-token, 128 live usable, 113 missing `listed_at`,
-4 missing `change_7d`, 0 duplicate slugs, watchlist covered 40/40. Every figure is recomputed from the
-snapshot at run time and carried in `data.js` (`evidence`), so the cover is evidence, not a claim.
+**Training sets.** Priced comps must resemble the board: bridge, canonical-bridge, liquid-staking,
+liquid-restaking, restaked-BTC and CEX tokens are priced in another regime and never rank, so they
+do not train the value curve (94 comps of 128 with a usable cap). Odds peers are the protocols that could
+rank (pre-token, standing on their own) or already record a token, with a listing date (518 peers,
+327 record a token, base rate 0.631). Watchlist membership is never a feature: the watchlist is
+pre-token by construction, so it would leak the label.
 
-- **Coverage.** Watchlist (floor) plus every other pre-token protocol that is not a product of one that trades.
+**Held-out evidence (all recomputed at run time, rates in-fold — no leakage):** value median miss
+**x3.63** 5-fold, **x3.44** leave-one-out, **x2.09** expanding walk-forward by listing date
+(second half, n=36), vs flat 0.20xTVL x5.00 5-fold. Peer odds **AUC 0.827, Brier 0.161** 5-fold
+(n=518); walk-forward AUC 0.706, Brier 0.215. **Term ablation:** every value term (flat, Huber
+size, category, missing-date, slug-hash placebo) and every odds term (base rate, age, age squared,
+size, growth, category rate, placebo) is added in order and scored 5-fold held-out; the placebos
+are rejected. **Protocol accounting:** all 758 protocols in exactly one of nine groups (40 watchlist +
+20 off-list at/above the $50M floor + 138 early below it + 94 priced comps + 322 token-recorded
+non-comps + 144 set aside), with a board checksum, named never-ranked giants, and a full
+758-row ledger. **Validation:** odds
+calibration by held-out decile, a model-vs-actual cap scatter over the 94 comps, farm sensitivity
+across drop shares, and board aggregates by category and chain. **Integrity strip:** 758
+protocols, 342 pre-token, 94 priced comps usable, 113 missing `listed_at`, 4 missing `change_7d`,
+0 duplicate slugs, watchlist covered 40/40.
+
+- **Coverage.** Watchlist (40) plus every other pre-token protocol that is not a product of one that
+  trades: 20 off-list at/above the floor and 138 early below it, 198 ranked in all. The exclusion
+  categories follow the kit's watchlist rule exactly, so Cross Chain Bridge (Circle Gateway) ranks.
 - **Set aside.** Live tokens and wrapped/staked/bridged/versioned products, listed under the board.
 
 ## The farm plan
@@ -71,11 +90,15 @@ hold figures scale with the protocol's TVL and age; nothing is a slogan reused f
 
 ## The page
 
-`dashboard/index.html` + `app.css` + `app.js` render the ranked board (rank, name, category, chain, TVL,
-7-day change, time with no token, implied value with a bar, and the reason), filters by category, chain,
-segment and minimum TVL, free-text search, sortable columns, a detail drawer for every protocol with its
-implied-value arithmetic and its farm plan, the stated model with its derived weights, a deep link
-(`#row-<slug>` or `?detail=<slug>`), and the Live view of trading tokens and set-aside products.
+`dashboard/index.html` + `app.css` + `app.js` render four tabs — **Board** (rank range, protocol,
+TVL, 7d, no-token age, peer odds, conditional value, expected value with P25-P75 and P10-P90 ranges,
+costed farm verdict with drop/fees breakdown, net/hour), **Ledger** (all 758 protocols with disposition
+and reason), **Live tokens / priced comps** (cap/TVL, model cap, actual/model residual, set-aside
+products), and **Model & validation** (formula, category/chain multiples, scatter, calibration,
+sensitivity, integrity, aggregates). The board filters by search, category, chain, minimum TVL, segment,
+tier and verdict, sorts, exports CSV/JSON, and carries a farm sandbox (deposit, drop-share and horizon
+sliders) that recomputes every verdict live. A detail drawer per protocol shows its arithmetic and farm
+plan; deep links: `#row-<slug>`, `?detail=<slug>`, `?view=ledger|live|model`.
 
 ## Layout
 

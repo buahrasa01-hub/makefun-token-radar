@@ -76,7 +76,7 @@ if (!dashboard.includes('index.html')) {
 }
 const shots = copyFiles(join(here, 'screenshots'), join(out, 'screenshots'));
 if (shots.length < 3) {
-  process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, a detail view and a filtered view\n`);
+  process.stderr.write(`token radar: screenshots/ holds ${shots.length} image${shots.length === 1 ? '' : 's'}: hand in 3, the board, the model view and the ledger view\n`);
   process.exit(1);
 }
 for (const name of shots) {
@@ -94,7 +94,7 @@ writeFileSync(
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, watchlist ${snapshot.watchlist.length}, board ${board.length} rows ` +
-    `(${radar.watchlist_rows} watchlist, ${radar.early_size} early pre-token), ${radar.live_size} live-token and ` +
+    `(${radar.watchlist_rows} watchlist, ${radar.off_list_size} off-list, ${radar.early_size} early), ${radar.live_size} live-token and ` +
     `${radar.product_size} product protocols set aside\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashboard.length} files), ` +
     `${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
