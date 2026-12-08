@@ -1,4 +1,4 @@
-# Token Radar
+# Token Radar — expected value = peer odds x Huber value (walk-forward x2.09, Brier 0.161 / AUC 0.827), all 758 accounted for, 198 ranked, costed farm verdicts
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/buahrasa01-hub/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
@@ -17,7 +17,7 @@ to farm each one. The result is a static dashboard with no framework and no netw
   `1..N` by implied value, each row with its model inputs, a short reason and a farm plan.
 - `data.js` — the page's whole dataset, written beside the page (`window.RADAR = {...}`).
 - `dashboard/` — `index.html`, `app.css`, `app.js`: the static page, copied verbatim to the output.
-- `screenshots/` — three renders of the page: the ranked board, the model & validation view (ablation, priced-comp scatter, odds calibration), and the full 758-protocol ledger.
+- `screenshots/` — four renders of the page: the ranked board, the model & validation view (ablation, priced-comp scatter, odds calibration), the full 758-protocol ledger, and a protocol detail drawer with its costed farm plan.
 - `dossier.json` — the summary the judge reads, written last by `buildDossier` from
   `vendor/makefun-board.ts`.
 

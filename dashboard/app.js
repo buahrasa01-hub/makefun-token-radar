@@ -1,17 +1,11 @@
-// Token Radar's page. It reads window.RADAR (written beside dashboard/ by main.ts) and renders the
-// ranked board, filters, search, sort, a detail drawer for every protocol with its farm plan, the
-// stated model with its derived weights, and a Live view of the protocols whose token already trades.
-// No network: every byte it shows is in data.js, and it recomputes a row's implied value from the
-// snapshot's own figures to show the page and the board are the same arithmetic.
+// Token Radar's page: reads window.RADAR (written by main.ts), renders board, filters, detail
+// drawer with farm plan, model and Live view. No network; row values are recomputed in-page.
 (function () {
   'use strict';
-
   var DATA = window.RADAR;
   var app = document.getElementById('app');
   if (!DATA || !app) return;
-
   var state = { q: '', category: 'all', chain: 'all', minTvl: 0, seg: 'all', sort: 'rank', dir: 1, selected: null, deposit: 10000, drop: 7.5, horizon: 12, verdict: 'all', view: 'board', tier: 'all' };
-
   // A shareable filter link: ?seg=watchlist&category=RWA&chain=Base&minTvl=100000000&q=plume&sort=implied&dir=-1
   // and #row-<slug> for a detail view. The params only set the page's own state; no network is involved.
   (function readParams() {
@@ -30,8 +24,7 @@
     if (q.has('deposit')) state.deposit = Number(q.get('deposit')) || state.deposit;
     if (q.has('horizon')) state.horizon = Number(q.get('horizon')) || state.horizon;
   })();
-
-  // ---------------------------------------------------------------- formatting
+  // ---- formatting
   function fmtUsd(n) {
     if (n === null || n === undefined || !isFinite(n)) return 'not recorded';
     var a = Math.abs(n);
@@ -50,13 +43,11 @@
   }
   function fmtInt(n) { return (n === null || n === undefined) ? 'not recorded' : new Intl.NumberFormat('en-US').format(n); }
   function pctClass(n) { return n === null || n === undefined ? 'muted' : n > 0 ? 'pos' : n < 0 ? 'neg' : 'muted'; }
-
   // EV = peer odds x Huber conditional value, fitted in model.ts. Recomputed here from the
   // row's own conditional value and odds so the page and board.json carry the same arithmetic.
   function impliedOf(row) {
     return Math.max(1, Math.round(row.conditional_value_usd * row.peer_odds));
   }
-
   function farmCalc(r) {
     var share = Math.min(state.deposit / Math.max(r.tvl_usd, 1), 0.001) * 0.5; // half the pool by TVL, half by activity
     var gross = r.peer_odds * (state.drop / 100) * r.conditional_value_usd * share;
@@ -66,7 +57,7 @@
     return { net: net, perHour: perHour, gross: gross, gas: gas, share: share,
       verdict: perHour >= 25 ? 'FARM' : perHour >= 0 ? 'WATCH' : 'SKIP' };
   }
-  // ---------------------------------------------------------------- small DOM helper
+  // ---- small DOM helper
   function el(tag, attrs) {
     var node = document.createElement(tag);
     if (attrs) {
@@ -87,8 +78,7 @@
     if (Array.isArray(child)) { child.forEach(function (c) { add(node, c); }); return; }
     node.appendChild(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
   }
-
-  // ---------------------------------------------------------------- filtering
+  // ---- filtering
   function tierOf(r) { return r.implied_value_usd >= 1e7 ? 'S' : r.implied_value_usd >= 5e6 ? 'A' : r.implied_value_usd >= 1e6 ? 'B' : 'C'; }
   function rowsFor(seg) {
     return DATA.rows.filter(function (r) {
@@ -125,8 +115,7 @@
   function uniqueCategories() { return uniq(DATA.rows.map(function (r) { return r.category || 'Uncategorised'; })); }
   function uniqueChains() { return uniq(DATA.rows.reduce(function (acc, r) { return acc.concat(r.chains); }, [])); }
   function uniq(list) { var seen = {}, out = []; list.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } }); return out.sort(); }
-
-  // ---------------------------------------------------------------- header + hero
+  // ---- header + hero
   function header() {
     var biggest = DATA.rows[0];
     var max = biggest ? biggest.implied_value_usd : 1;
@@ -218,7 +207,6 @@
   function fact(label, value, cls) {
     return el('div', { class: 'fact ' + (cls || '') }, el('span', { class: 'k', text: label }), el('b', { text: value }));
   }
-
   function tabs() {
     var views = [['board', 'Board'], ['ledger', 'Ledger \u00b7 all ' + DATA.protocol_count],
       ['live', 'Live tokens \u00b7 priced comps'], ['model', 'Model & validation']];
@@ -241,7 +229,7 @@
     download('token-radar-board.csv', cols.join(',') + '\n' + rows.map(function (r) {
       return cols.map(function (c) { return esc(r[c]); }).join(','); }).join('\n'), 'text/csv');
   }
-  // ---------------------------------------------------------------- controls
+  // ---- controls
   function controls() {
     var cats = uniqueCategories(), chains = uniqueChains();
     function sel(label, value, options, onchange) {
@@ -297,8 +285,7 @@
       )
     );
   }
-
-  // ---------------------------------------------------------------- board table
+  // ---- board table
   function sortable(key, label) {
     var active = state.sort === key;
     var th = el('th', { class: 'sortable', scope: 'col' });
@@ -341,8 +328,7 @@
     }
     return el('section', { class: 'panel', id: 'board' }, header(), el('div', { class: 'table-wrap' }, el('table', null, thead, tbody)));
   }
-
-  // ---------------------------------------------------------------- ledger
+  // ---- ledger
   function ledgerTable() {
     var counts = {};
     DATA.ledger.forEach(function (r) { counts[r.disposition] = (counts[r.disposition] || 0) + 1; });
@@ -370,7 +356,7 @@
         ['Rank', 'Protocol', 'Category', 'Chain', 'TVL', '7d', 'Age', 'Market cap', 'Disposition', 'Reason']
           .map(function (h) { return el('th', { scope: 'col', text: h }); }))), tbody)));
   }
-  // ---------------------------------------------------------------- live view
+  // ---- live view
   function liveTable() {
     var tbody = el('tbody', null);
     var live = (DATA.live || []).map(function (l) { return { row: l, kind: 'live' }; });
@@ -401,8 +387,7 @@
       )), tbody))
     );
   }
-
-  // ---------------------------------------------------------------- model section
+  // ---- model section
   function modelSection() {
     var e = DATA.evidence;
     var formula = [
@@ -519,8 +504,6 @@
     });
     wrap.appendChild(body); return wrap;
   }
-
-
   var dialog;
   function detail() {
     dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
@@ -543,7 +526,6 @@
       el('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: function () { dialog.close(); } })
     );
     var inner = el('div', { class: 'detail-inner' });
-
     inner.appendChild(el('section', { class: 'detail-section', style: 'margin-top:0' },
       el('div', { class: 'ai-note', text: 'Records no token in the snapshot: no market cap, no CoinGecko id and no symbol. That is a fact about its record, not a claim it has no token.' })
     ));
@@ -595,8 +577,7 @@
       tr.setAttribute('data-selected', tr.getAttribute('data-slug') === state.selected ? 'true' : 'false');
     });
   }
-
-  // ---------------------------------------------------------------- paint
+  // ---- paint
   function paint() {
     app.textContent = '';
     var parts = heroParts();
@@ -613,10 +594,8 @@
     else if (state.selected) openDetail(state.selected, false);
     syncSelected();
   }
-
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dialog && dialog.open) dialog.close(); });
   paint();
-
   // A deep link like #row-curvance opens that protocol's detail on load, so a screenshot or a
   // bookmark can point at one row. No network is involved: the hash names a slug in data.js.
   window.addEventListener('hashchange', function () {

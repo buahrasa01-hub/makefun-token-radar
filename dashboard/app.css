@@ -1,5 +1,3 @@
-/* Token Radar's theme. A dark band, a light canvas, one teal accent and one blue second; the rest is
-   spacing, hairlines and a type scale. No web fonts, no images, no network. */
 :root {
   --band: #0d1b2a;
   --band-ink: #e7eef5;
@@ -37,7 +35,6 @@ button { cursor: pointer; }
 .skip { position: absolute; left: -9999px; top: 0; padding: var(--s2) var(--s4); background: var(--surface); border: 1px solid var(--line); z-index: 40; }
 .skip:focus { left: var(--s4); top: var(--s4); }
 :focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
-
 .topbar { background: var(--band); color: var(--band-ink); }
 .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); padding: var(--s3) var(--s6); }
 .brand { display: flex; align-items: center; gap: var(--s3); }
@@ -46,23 +43,19 @@ button { cursor: pointer; }
 .topnav { display: flex; gap: var(--s5); font-size: 13px; }
 .topnav a { color: #a9bccd; }
 .topnav a:hover { color: #fff; text-decoration: none; }
-
 .shell { max-width: 1380px; margin: 0 auto; padding: 0 var(--s6); }
 main.shell { padding-bottom: var(--s7); }
-
 .hero { padding: var(--s6) 0 var(--s5); display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, .9fr); gap: var(--s6); align-items: start; }
 .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--accent); text-transform: uppercase; margin-bottom: var(--s2); }
 .hero h1 { max-width: 20ch; }
 .hero .lede { color: var(--muted); margin-top: var(--s3); max-width: 66ch; }
 .hero .lede b { color: var(--ink); font-weight: 600; }
-.facts { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--s4) var(--s5); display: grid; gap: 0; }
 .fact { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
 .fact:last-child { border-bottom: 0; }
 .fact b { font-family: var(--mono); font-size: 16px; font-weight: 600; }
 .fact span { color: var(--muted); font-size: 13px; }
 .fact.ok b { color: var(--accent); }
 .fact .k { display: flex; align-items: center; gap: 7px; }
-
 .controls { position: sticky; top: 0; z-index: 15; background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: var(--s3) 0; margin-bottom: var(--s4); }
 .controls-row { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: end; }
 .field { display: grid; gap: 3px; }
@@ -77,7 +70,6 @@ main.shell { padding-bottom: var(--s7); }
 .reset { height: 36px; padding: 0 var(--s4); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--muted); }
 .reset:hover { color: var(--ink); }
 .count { align-self: center; color: var(--muted); font-size: 13px; }
-
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); padding: var(--s4) var(--s5); border-bottom: 1px solid var(--line); }
 .panel-head .sub { color: var(--muted); font-size: 13px; }
@@ -114,7 +106,6 @@ td.num, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; whi
 .reason { color: var(--muted); font-size: 12.5px; max-width: 380px; }
 .empty { padding: var(--s7); text-align: center; display: grid; gap: var(--s3); justify-items: center; }
 .empty p { color: var(--muted); max-width: 46ch; }
-
 .section { margin-top: var(--s6); }
 .section > h2 { margin-bottom: var(--s3); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s4); }
@@ -128,7 +119,6 @@ td.num, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; whi
 .weight-row .track i { display: block; height: 100%; background: var(--accent); }
 .weight-row .nm { font-weight: 600; }
 .weight-row .n { font-family: var(--mono); color: var(--muted); font-size: 12px; }
-
 .detail { position: fixed; inset: 0 0 0 auto; width: min(560px, 94vw); max-height: 100%; margin: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; padding: 0; z-index: 30; overflow: hidden; }
 .detail[open] { display: grid; grid-template-rows: auto 1fr; }
 .detail::backdrop { background: rgba(13, 27, 42, .42); }
@@ -149,7 +139,6 @@ td.num, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; whi
 .steps .cost { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-top: 3px; }
 .note { font-size: 12.5px; color: var(--muted); }
 .ai-note { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: var(--s3) var(--s4); border-radius: 0 var(--radius) var(--radius) 0; font-size: 13px; color: #134e40; }
-
 @media (max-width: 1000px) {
   .hero { grid-template-columns: 1fr; }
   .field input { min-width: 0; width: 100%; }
@@ -159,25 +148,15 @@ td.num, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; whi
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
-
-/* radar-4.0 dense evidence-first layout */
 body{font-size:13px;background:#f6f1e7}
 .shell{max-width:1560px;padding:0 18px}
 .topbar-inner{padding:7px 18px}
-.hero4{padding:12px 0 8px;display:grid;gap:8px}
-.title-row{display:flex;justify-content:space-between;align-items:end;gap:20px}
-.title-row h1{font-size:26px}
-.title-row .lede{color:var(--muted);margin-top:2px}
 .snap-note{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:right;white-space:nowrap}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
 .kpi{background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:7px 10px;display:grid;gap:0}
 .kpi span{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:700}
 .kpi b{font-size:19px;font-family:var(--mono)}
 .kpi small{color:var(--muted);font-size:11px}
-.formula-line{background:#e8eef7;border:1px solid #c9d6ea;border-radius:8px;padding:6px 10px;font-size:12.5px}
-.acct-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:8px}
-.ev-card,.warn-card{background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:8px 11px}
-.warn-card{background:#fdf0ec;border-color:#eec9bd;font-size:12.5px}
+.ev-card{background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:8px 11px}
 .ev-card h3{font-size:12px;letter-spacing:.05em;text-transform:uppercase}
 .acct-sum{color:var(--muted);font-size:12px;margin:2px 0 6px}
 .acct-bar{display:flex;height:14px;border-radius:4px;overflow:hidden}
@@ -217,15 +196,8 @@ table{font-size:13px}
 .v-FARM{background:#dcfce7;color:#166534}
 .v-WATCH{background:#fef3c7;color:#92400e}
 .v-SKIP{background:#fee2e2;color:#991b1b}
-@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.ev-grid,.acct-grid{grid-template-columns:1fr}}
-
-/* radar-5.0 dense tabs/ledger/validation */
-.hero5 .title-row{background:var(--band);color:var(--band-ink);border-radius:8px;padding:9px 14px}
-.hero5 .title-row .lede{color:#b8c7d6}
-.hero5 .snap-note{color:#93a9bd}
+@media(max-width:1100px){.ev-grid{grid-template-columns:1fr}}
 .acct-legend{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
-.warn-stack{display:grid;gap:8px}
-.warn-amber{background:#fdf6e3;border-color:#ecd9a0}
 .tabs{display:flex;gap:2px;border-bottom:2px solid var(--line-strong);margin:6px 0 8px}
 .tabs button{border:1px solid var(--line-strong);border-bottom:0;background:#ece5d5;border-radius:7px 7px 0 0;padding:5px 14px;font-size:12.5px;font-weight:600;color:var(--muted)}
 .tabs button[aria-pressed="true"]{background:var(--band);color:#fff}
@@ -239,10 +211,6 @@ table{font-size:13px}
 .scatter svg{width:100%;height:auto}
 .cal-bar{width:70px;display:inline-block;vertical-align:middle}
 .formula{white-space:pre-wrap;word-break:break-word;font-size:12px}
-
-/* radar-6.0 original console layout: dark evidence rail left, board-first stage right.
-   Deliberately unlike the top-tier cover: no title band, no KPI card row, no
-   accounting/warning/check strips above the board. */
 body{background:#eceae4;font-size:13px}
 .shell{max-width:1600px;padding:0 16px}
 .topbar{background:#14181d}
