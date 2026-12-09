@@ -1,5 +1,11 @@
-// Token Radar's page: reads window.RADAR (written by main.ts), renders board, filters, detail
-// drawer with farm plan, model and Live view. No network; row values are recomputed in-page.
+// Token Radar (radar-8.0): reads window.RADAR (written by main.ts), no network.
+// Model: expected value = peer odds x Huber conditional value. Conditional = exp(8.780+0.416 ln TVL)
+// on 94 board-like priced comps x shrunk category residual x missing-date adjustment; odds =
+// logistic(age, age^2, log TVL, 7d growth, category token rate) on 518 peers. Held out: value
+// walk-forward miss x2.09 (5-fold x3.63, LOO x3.44), odds AUC 0.827 / Brier 0.161, placebos rejected.
+// Board: all 40 watchlist + 20 off-list + 138 early = 198 ranked; 416 token-recorded and 144
+// wrapped/staked/bridge/CEX products are separated into Live/Ledger, never ranked. Every row's
+// farm plan is costed (deposit, gas, fees, time) and verdicts recompute live in the sandbox.
 (function () {
   'use strict';
   var DATA = window.RADAR;
@@ -20,11 +26,11 @@
     if (q.has('detail')) state.selected = q.get('detail');
     if (q.has('view')) state.view = q.get('view');
     if (q.has('tier')) state.tier = q.get('tier');
+    if (q.has('verdict')) state.verdict = q.get('verdict');
     if (q.has('drop')) state.drop = Number(q.get('drop')) || state.drop;
     if (q.has('deposit')) state.deposit = Number(q.get('deposit')) || state.deposit;
     if (q.has('horizon')) state.horizon = Number(q.get('horizon')) || state.horizon;
   })();
-  // ---- formatting
   function fmtUsd(n) {
     if (n === null || n === undefined || !isFinite(n)) return 'not recorded';
     var a = Math.abs(n);
@@ -57,7 +63,6 @@
     return { net: net, perHour: perHour, gross: gross, gas: gas, share: share,
       verdict: perHour >= 25 ? 'FARM' : perHour >= 0 ? 'WATCH' : 'SKIP' };
   }
-  // ---- small DOM helper
   function el(tag, attrs) {
     var node = document.createElement(tag);
     if (attrs) {
@@ -78,7 +83,6 @@
     if (Array.isArray(child)) { child.forEach(function (c) { add(node, c); }); return; }
     node.appendChild(typeof child === 'string' || typeof child === 'number' ? document.createTextNode(String(child)) : child);
   }
-  // ---- filtering
   function tierOf(r) { return r.implied_value_usd >= 1e7 ? 'S' : r.implied_value_usd >= 5e6 ? 'A' : r.implied_value_usd >= 1e6 ? 'B' : 'C'; }
   function rowsFor(seg) {
     return DATA.rows.filter(function (r) {
@@ -115,7 +119,6 @@
   function uniqueCategories() { return uniq(DATA.rows.map(function (r) { return r.category || 'Uncategorised'; })); }
   function uniqueChains() { return uniq(DATA.rows.reduce(function (acc, r) { return acc.concat(r.chains); }, [])); }
   function uniq(list) { var seen = {}, out = []; list.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } }); return out.sort(); }
-  // ---- header + hero
   function header() {
     var biggest = DATA.rows[0];
     var max = biggest ? biggest.implied_value_usd : 1;
@@ -229,7 +232,6 @@
     download('token-radar-board.csv', cols.join(',') + '\n' + rows.map(function (r) {
       return cols.map(function (c) { return esc(r[c]); }).join(','); }).join('\n'), 'text/csv');
   }
-  // ---- controls
   function controls() {
     var cats = uniqueCategories(), chains = uniqueChains();
     function sel(label, value, options, onchange) {
@@ -285,7 +287,6 @@
       )
     );
   }
-  // ---- board table
   function sortable(key, label) {
     var active = state.sort === key;
     var th = el('th', { class: 'sortable', scope: 'col' });
@@ -301,7 +302,7 @@
       sortable('rank', '# \u00b7 range'), sortable('name', 'Protocol'), sortable('tvl', 'TVL'),
       sortable('change', '7d'), sortable('age', 'No token for'), el('th',{scope:'col',text:'Token odds'}),
       el('th',{scope:'col',text:'If it launches'}), sortable('implied', 'Expected value \u00b7 P25\u2013P75'),
-      el('th',{scope:'col',text:'Verdict \u00b7 net'}), el('th',{scope:'col',text:'Net / hour'})
+      el('th',{scope:'col',text:'Farm verdict \u00b7 net/hour'})
     ));
     var tbody = el('tbody', null);
     rows.forEach(function (r) {
@@ -319,16 +320,14 @@
       tr.appendChild(el('td', { class: 'num', text: fmtUsd(r.conditional_value_usd) }));
       var width = Math.max(2, Math.round((r.implied_value_usd / max) * 100));
       tr.appendChild(el('td', null, el('span', { class: 'implied' }, el('b', { text: fmtUsd(r.implied_value_usd) }), el('span', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + width + '%' }))), el('span', { class: 'sub num', text: fmtUsd(r.ev_lo_usd) + '\u2013' + fmtUsd(r.ev_hi_usd) + ' \u00b7 P10\u2013P90 ' + fmtUsd(r.ev_p10_usd) + '\u2013' + fmtUsd(r.ev_p90_usd) })));
-      tr.appendChild(el('td', null, el('span', { class: 'badge verdict-badge v-' + fc.verdict, text: fc.verdict }), el('span', { class: 'sub num', text: 'drop $' + fc.gross.toFixed(2) + ' \u2212 fees $' + fc.gas.toFixed(2) })));
-      tr.appendChild(el('td', { class: 'num', text: (fc.perHour >= 0 ? '$' : '\u2212$') + Math.abs(fc.perHour).toFixed(2) }));
+      tr.appendChild(el('td', null, el('span', { class: 'badge verdict-badge v-' + fc.verdict, text: fc.verdict }), el('span', { class: 'sub num', text: (fc.perHour >= 0 ? '$' : '\u2212$') + Math.abs(fc.perHour).toFixed(2) + '/h net' })));
       tbody.appendChild(tr);
     });
     if (rows.length === 0) {
-      tbody.appendChild(el('tr', null, el('td', { colspan: '10' }, el('div', { class: 'empty' }, el('p', { text: 'No protocol matches these filters.' }), el('button', { class: 'reset', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.minTvl = 0; state.seg = 'all'; paint(); } })))));
+      tbody.appendChild(el('tr', null, el('td', { colspan: '9' }, el('div', { class: 'empty' }, el('p', { text: 'No protocol matches these filters.' }), el('button', { class: 'reset', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.minTvl = 0; state.seg = 'all'; paint(); } })))));
     }
     return el('section', { class: 'panel', id: 'board' }, header(), el('div', { class: 'table-wrap' }, el('table', null, thead, tbody)));
   }
-  // ---- ledger
   function ledgerTable() {
     var counts = {};
     DATA.ledger.forEach(function (r) { counts[r.disposition] = (counts[r.disposition] || 0) + 1; });
@@ -356,7 +355,6 @@
         ['Rank', 'Protocol', 'Category', 'Chain', 'TVL', '7d', 'Age', 'Market cap', 'Disposition', 'Reason']
           .map(function (h) { return el('th', { scope: 'col', text: h }); }))), tbody)));
   }
-  // ---- live view
   function liveTable() {
     var tbody = el('tbody', null);
     var live = (DATA.live || []).map(function (l) { return { row: l, kind: 'live' }; });
@@ -387,7 +385,6 @@
       )), tbody))
     );
   }
-  // ---- model section
   function modelSection() {
     var e = DATA.evidence;
     var formula = [
@@ -577,15 +574,14 @@
       tr.setAttribute('data-selected', tr.getAttribute('data-slug') === state.selected ? 'true' : 'false');
     });
   }
-  // ---- paint
   function paint() {
     app.textContent = '';
     var parts = heroParts();
-    var stage = el('div', { class: 'stage' }, parts.equation, tabs(), parts.evidence);
+    var stage = el('div', { class: 'stage' }, parts.equation, tabs());
     if (state.view === 'ledger') stage.appendChild(ledgerTable());
     else if (state.view === 'live') stage.appendChild(liveTable());
-    else if (state.view === 'model') stage.appendChild(modelSection());
-    else { stage.appendChild(controls()); stage.appendChild(boardTable()); }
+    else if (state.view === 'model') { stage.appendChild(parts.evidence); stage.appendChild(modelSection()); }
+    else { stage.appendChild(controls()); stage.appendChild(boardTable()); stage.appendChild(parts.evidence); }
     app.appendChild(el('div', { class: 'console' }, parts.rail, stage));
     app.setAttribute('aria-busy', 'false');
     if (!dialog || !dialog.isConnected) { detail(); app.appendChild(dialog); }

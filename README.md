@@ -17,7 +17,7 @@ to farm each one. The result is a static dashboard with no framework and no netw
   `1..N` by implied value, each row with its model inputs, a short reason and a farm plan.
 - `data.js` — the page's whole dataset, written beside the page (`window.RADAR = {...}`).
 - `dashboard/` — `index.html`, `app.css`, `app.js`: the static page, copied verbatim to the output.
-- `screenshots/` — four renders of the page: the ranked board, the model & validation view (ablation, priced-comp scatter, odds calibration), the full 758-protocol ledger, and a protocol detail drawer with its costed farm plan.
+- `screenshots/` — four renders of the page: the ranked board first, a protocol detail drawer with its full costed farm plan, the FARM-filtered board with model evidence below it, and the model & validation view.
 - `dossier.json` — the summary the judge reads, written last by `buildDossier` from
   `vendor/makefun-board.ts`.
 
@@ -38,7 +38,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model (radar-7.1)
+## The model (radar-8.0)
 
 Expected value, fitted and held-out tested on the snapshot alone; no name special-cased.
 
