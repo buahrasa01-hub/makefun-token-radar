@@ -1,4 +1,4 @@
-// Token Radar (radar-8.0): reads window.RADAR (written by main.ts), no network.
+// Token Radar (radar-9.0): reads window.RADAR (written by main.ts), no network.
 // Model: expected value = peer odds x Huber conditional value. Conditional = exp(8.780+0.416 ln TVL)
 // on 94 board-like priced comps x shrunk category residual x missing-date adjustment; odds =
 // logistic(age, age^2, log TVL, 7d growth, category token rate) on 518 peers. Held out: value
@@ -11,7 +11,7 @@
   var DATA = window.RADAR;
   var app = document.getElementById('app');
   if (!DATA || !app) return;
-  var state = { q: '', category: 'all', chain: 'all', minTvl: 0, seg: 'all', sort: 'rank', dir: 1, selected: null, deposit: 10000, drop: 7.5, horizon: 12, verdict: 'all', view: 'board', tier: 'all' };
+  var state = { q: '', category: 'all', chain: 'all', minTvl: 0, seg: 'all', sort: 'rank', dir: 1, selected: null, deposit: 1000, drop: 7.5, horizon: 12, verdict: 'all', view: 'board', tier: 'all' };
   // A shareable filter link: ?seg=watchlist&category=RWA&chain=Base&minTvl=100000000&q=plume&sort=implied&dir=-1
   // and #row-<slug> for a detail view. The params only set the page's own state; no network is involved.
   (function readParams() {
@@ -55,13 +55,14 @@
     return Math.max(1, Math.round(row.conditional_value_usd * row.peer_odds));
   }
   function farmCalc(r) {
-    var share = Math.min(state.deposit / Math.max(r.tvl_usd, 1), 0.001) * 0.5; // half the pool by TVL, half by activity
+    var wallets = Math.min(Math.max(r.tvl_usd / 10000, 5000), 200000);
+    var share = Math.min(state.deposit / Math.max(r.tvl_usd, 1), 0.001) * 0.5 + 0.5 / wallets; // half capital, half activity
     var gross = r.peer_odds * (state.drop / 100) * r.conditional_value_usd * share;
     var gas = r.chain === 'Ethereum' ? 18 : 4;
     var net = gross - gas;
     var perHour = net / (1 + state.horizon * 0.25);
     return { net: net, perHour: perHour, gross: gross, gas: gas, share: share,
-      verdict: perHour >= 25 ? 'FARM' : perHour >= 0 ? 'WATCH' : 'SKIP' };
+      verdict: perHour >= 10 ? 'FARM' : perHour >= 0 ? 'WATCH' : 'SKIP' };
   }
   function el(tag, attrs) {
     var node = document.createElement(tag);
@@ -169,7 +170,7 @@
         kpi('Printed range holds', Math.round(rh.inside_p25_p75 * 100) + '% / ' + Math.round(rh.inside_p10_p90 * 100) + '%', 'vs 50% / 80% stated, held-out \u2014 calibrated'),
         kpi('Token odds \u00b7 Brier / AUC', e.odds_brier_heldout.toFixed(3) + ' / ' + e.odds_auc_heldout.toFixed(3), 'base rate ' + e.odds_base_rate.toFixed(3) + ' \u00b7 n=' + e.odds_n + ' peers \u00b7 walk-fwd AUC ' + e.odds_walkfwd_auc.toFixed(3)),
         kpi('Terms survived', e.value_terms.filter(function (t) { return t.verdict === 'kept'; }).length + ' value \u00b7 ' + e.odds_terms.filter(function (t) { return t.verdict === 'kept'; }).length + ' odds', 'kept on held-out median miss / Brier; placebos rejected'),
-        kpi('Worth farming', fc.farm + ' of ' + DATA.board_size, fc.watch + ' marginal \u00b7 ' + fc.skip + ' skip at $10k / 7.5% / 12wk'),
+        kpi('Worth farming', fc.farm + ' of ' + DATA.board_size, fc.watch + ' marginal \u00b7 ' + fc.skip + ' skip at $1k / 7.5% / 12wk'),
         kpi('Watchlist covered', DATA.watchlist_rows + ' / ' + DATA.watchlist_size, '+' + DATA.off_list_size + ' off-list \u00b7 ' + DATA.early_size + ' early beyond the list')),
       el('div', { class: 'rail-acct' },
         el('h3', { text: 'Where all ' + total + ' protocols went' }),
@@ -283,7 +284,7 @@
         })),
         el('button', { type: 'button', text: 'CSV', onclick: function () { exportRows('csv'); } }),
         el('button', { type: 'button', text: 'JSON', onclick: function () { exportRows('json'); } }),
-        el('span', { class: 'note', text: 'gas by chain (Ethereum $18, else $4 total), half the pool by TVL share capped at 0.1%, hands-on 1h setup + 15 min/wk \u2014 recomputed live' })
+        el('span', { class: 'note', text: 'gas by chain (Ethereum $18, else $4 total), $1k capital, half the pool by capital share capped at 0.1%, half by activity (one wallet of TVL/$10k, 5k-200k), FARM \u2265 $10/h, hands-on 1h setup + 15 min/wk \u2014 recomputed live' })
       )
     );
   }
@@ -459,7 +460,7 @@
         el('p', { text: 'Predicted token odds against how often a token was actually recorded, 5-fold held-out.' }),
         miniTable(['Predicted bin', 'n', 'Predicted', 'Actual', ''], calRows)),
       el('div', { class: 'card' }, el('h3', { text: 'Farm sensitivity \u00b7 drop share' }),
-        el('p', { text: 'Verdict counts at $10k deposit, 12-week horizon, as the airdrop pool share moves. Sensitivity, not a promise.' }),
+        el('p', { text: 'Verdict counts at $1k deposit, 12-week horizon, as the airdrop pool share moves. Sensitivity, not a promise.' }),
         miniTable(['Drop', 'Farm', 'Watch', 'Skip', 'Median $/h'], sensRows),
         el('h3', { style: 'margin-top:14px', text: 'Integrity' }),
         miniTable(['Check', 'Count'], [

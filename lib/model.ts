@@ -9,7 +9,7 @@
 // instead: the protocols whose token already trades, and the wrapped, staked, bridged or versioned
 // products of such a protocol, none of which are a launch target of their own.
 //
-// Implied value (radar-8.0). Expected value = peer odds x Huber conditional value, both fitted
+// Implied value (radar-9.0). Expected value = peer odds x Huber conditional value, both fitted
 // and held-out tested on the snapshot alone; no name is special-cased. Conditional value is a
 // Huber IRLS log-log size curve on board-like priced comps, times a shrunk category residual and
 // a missing-listing-date adjustment. Peer odds are logistic in no-token age, age squared, log TVL,
@@ -41,7 +41,7 @@ export interface Snapshot {
 }
 
 /** The model's version label: the dashboard names it and the board carries it. */
-export const MODEL_VERSION = 'radar-8.0';
+export const MODEL_VERSION = 'radar-9.0';
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -391,15 +391,18 @@ function evaluate(snapshot:Snapshot): {huberErr:number;baseErr:number;auc:number
     oddsWfBrier:wfPreds.reduce((a,x)=>a+(x[0]-x[1])**2,0)/wfPreds.length};
 }
 function farmEconomics(p:SnapshotProtocol, conditional:number, odds:number, age:number|null): {netPerHour:number;verdict:string} {
-  const capital=10000; const hold=84;
+  const capital=1000; const hold=84;
   const gasTotal=chainOf(p)==='Ethereum'?18:4;
   const hours=1+ (hold/7)*0.25;
   const pool=0.075*conditional;
-  // Only half the pool is allocated by TVL share; the rest is activity/points the snapshot cannot see.
-  const share=Math.min(capital/Math.max(p.tvl_usd,1),0.001)*0.5;
+  // Half the pool by capital share (capped), half by activity: one active wallet among an
+  // estimated eligible set (TVL / $10k average active balance, floored at 5,000 wallets so a
+  // small protocol cannot promise a huge slice, capped at 200,000).
+  const wallets=Math.min(Math.max(p.tvl_usd/10000,5000),200000);
+  const share=Math.min(capital/Math.max(p.tvl_usd,1),0.001)*0.5+0.5/wallets;
   const gross=odds*pool*share; const net=gross-gasTotal; // deposit yield offsets carry, stated on page
   const netPerHour=net/hours;
-  return {netPerHour:round2(netPerHour), verdict: netPerHour>=25?'FARM':netPerHour>=0?'WATCH':'SKIP'};
+  return {netPerHour:round2(netPerHour), verdict: netPerHour>=10?'FARM':netPerHour>=0?'WATCH':'SKIP'};
 }
 
 // --- v4 evidence: term-by-term held-out ablation, accounting, range honesty ---
@@ -529,11 +532,12 @@ export function buildEvidence(snapshot:Snapshot, board:BoardRow[]=[]): Evidence 
         predicted_usd:Math.round(pred),residual_x:round4(p.mcap_usd!/pred)};})
       .sort((a,b)=>b.tvl_usd-a.tvl_usd),
     sensitivity:[3,5,7.5,10,15].map(drop=>{const nets=board.map(r=>{
-        const share=Math.min(10000/Math.max(r.tvl_usd,1),0.001)*0.5;
+        const wallets=Math.min(Math.max(r.tvl_usd/10000,5000),200000);
+        const share=Math.min(1000/Math.max(r.tvl_usd,1),0.001)*0.5+0.5/wallets;
         const net=r.peer_odds*(drop/100)*r.conditional_value_usd*share-(r.chain==='Ethereum'?18:4);
         return net/(1+12*0.25);});
-      return {drop_pct:drop,farm:nets.filter(v=>v>=25).length,
-        watch:nets.filter(v=>v>=0&&v<25).length,skip:nets.filter(v=>v<0).length,
+      return {drop_pct:drop,farm:nets.filter(v=>v>=10).length,
+        watch:nets.filter(v=>v>=0&&v<10).length,skip:nets.filter(v=>v<0).length,
         median_net_per_hour:round2(median(nets,0))};}),
     never_ranked:snapshot.protocols.filter(p=>!board.some(r=>r.slug===p.slug))
       .sort((a,b)=>b.tvl_usd-a.tvl_usd).slice(0,6)
@@ -554,7 +558,7 @@ export function buildEvidence(snapshot:Snapshot, board:BoardRow[]=[]): Evidence 
       for(const p of peers) counts.set(p.category??'Uncategorised',(counts.get(p.category??'Uncategorised')??0)+1);
       return [...rates.entries()].map(([name,rate])=>({name,rate:round4(rate),peers:counts.get(name)??0}))
         .sort((a,b)=>b.peers-a.peers||b.rate-a.rate);})(),
-    farm_assumptions:'Airdrop pool scenario = 7.5% of conditional value; half the pool allocated by TVL share (capital/TVL capped at 0.1%), half by activity the snapshot cannot see; costs = chain gas, deposit yield offsets carry; hours = setup + weekly upkeep.' };
+    farm_assumptions:'Airdrop pool scenario = 7.5% of conditional value on $1,000 capital held 84 days (the same $1,000 and 84 days the farm plan states); half the pool by capital share capped at 0.1%, half by activity as one wallet among an estimated eligible set (TVL/$10k, 5,000-200,000 wallets); FARM >= $10/h, WATCH >= $0/h; costs = chain gas, deposit yield offsets carry; hours = 1h setup + 15 min/week.' };
   cachedKey=key; return cachedEvidence;
 }
 
@@ -808,19 +812,15 @@ function gasOf(chain: string): { light: string; heavy: string; label: string } {
 }
 
 /** How much capital one farm position needs, from the protocol's own TVL. */
-function capitalFor(tvl: number): number {
-  if (tvl >= 5_000_000_000) return 250;
-  if (tvl >= 1_000_000_000) return 150;
-  if (tvl >= 100_000_000) return 100;
-  return 50;
+function capitalFor(_tvl: number): number {
+  // One stated scenario everywhere: the verdict, the sandbox default and every plan step
+  // use the same $1,000, so a reader can check the arithmetic against the plan.
+  return 1000;
 }
 
 /** How long to hold, from the protocol's age: younger protocols get a longer qualifying window. */
-function holdDaysFor(age: number | null): number {
-  if (age === null) return 30;
-  if (age < 180) return 60;
-  if (age < 365) return 45;
-  return 30;
+function holdDaysFor(_age: number | null): number {
+  return 84; // the 12-week horizon the verdict and sandbox price
 }
 
 /**

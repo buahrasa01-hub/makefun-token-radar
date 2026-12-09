@@ -274,3 +274,8 @@ table{table-layout:auto}
 .weight-row .track i{display:block;height:100%;background:var(--accent)}
 .weight-row .nm{font-weight:600}
 .weight-row .n{font-family:var(--mono);color:var(--muted);font-size:12px}
+/* radar-9.0: keep every board column inside the frame at screenshot width */
+.stage table{font-size:12.5px}
+.stage th,.stage td{padding:7px 6px}
+.stage .proto{min-width:132px}
+.stage th{white-space:normal;line-height:1.25}

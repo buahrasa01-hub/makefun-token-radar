@@ -38,7 +38,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model (radar-8.0)
+## The model (radar-9.0)
 
 Expected value, fitted and held-out tested on the snapshot alone; no name special-cased.
 
@@ -48,9 +48,10 @@ conditional = exp(8.780 + 0.416 x ln TVL)          Huber IRLS log-log, 94 board-
 peer odds   = logistic(age, age^2, log TVL, 7d growth, category token rate) on 518 peers
 expected    = conditional x peer odds               board ranks by expected value
 rank range  = 10-90th percentile over 200 bootstrap refits of the value model (seeded, deterministic)
-farm $/h    = (odds x 7.5% pool x 0.5 x min($10k/TVL, 0.1%) - gas) / hours (half the pool by
-              TVL share, half by activity the snapshot cannot see; deposit yield offsets carry)
-              verdict FARM >= $25/h, WATCH >= $0/h, else SKIP (assumptions stated on the page)
+farm $/h    = (odds x 7.5% pool x share - gas) / hours on $1,000 capital held 84 days, where
+              share = 0.5 x min($1k/TVL, 0.1%) + 0.5 / eligible wallets (TVL/$10k, floored
+              5,000, capped 200,000): half the pool by capital, half by activity. The plan
+              steps state the same $1,000 and 84 days. Verdict FARM >= $10/h, WATCH >= $0/h
 ```
 
 **Training sets.** Priced comps must resemble the board: bridge, canonical-bridge, liquid-staking,
