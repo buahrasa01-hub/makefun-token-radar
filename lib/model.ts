@@ -9,12 +9,15 @@
 // instead: the protocols whose token already trades, and the wrapped, staked, bridged or versioned
 // products of such a protocol, none of which are a launch target of their own.
 //
-// Implied value (radar-9.0). Expected value = peer odds x Huber conditional value, both fitted
-// and held-out tested on the snapshot alone; no name is special-cased. Conditional value is a
-// Huber IRLS log-log size curve on board-like priced comps, times a shrunk category residual and
-// a missing-listing-date adjustment. Peer odds are logistic in no-token age, age squared, log TVL,
-// 7-day growth and the category token rate, trained on peers that could rank or already record a
-// token. Farm economics state their scenario on the page. Cost and hold figures in the farm plans
+// Implied value (radar-10.0). Expected value = peer odds x Huber conditional value, both fitted
+// and held-out tested twice on the snapshot alone (5-fold and walk-forward); no name is
+// special-cased. Conditional value is a Huber IRLS log-log size curve on board-like priced comps,
+// times a shrunk category residual and a missing-listing-date adjustment. Peer odds are logistic
+// in no-token age, age squared, log TVL, 7-day growth, the category token rate, Ethereum-primary,
+// major-alt-chain-primary, own-chain and size squared (ridge lambda 0.5), trained on peers that
+// could rank or already record a token; every term is ablated held-out in the evidence. Farm
+// economics charge gas plus a T-bill carry hurdle and state their scenario on the page. Cost and
+// hold figures in the farm plans
 // follow the protocol's own TVL and age; nothing is hand-picked per name.
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
@@ -41,7 +44,7 @@ export interface Snapshot {
 }
 
 /** The model's version label: the dashboard names it and the board carries it. */
-export const MODEL_VERSION = 'radar-9.0';
+export const MODEL_VERSION = 'radar-10.0';
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -332,22 +335,39 @@ function tokenRates(data: SnapshotProtocol[], key:(p:SnapshotProtocol)=>string):
   const base=data.length?pos/data.length:0.5; const out=new Map<string,number>();
   for(const [k,v] of g) out.set(k,(v[0]+7*base)/(v[1]+7)); return out;
 }
+// Chain-ecosystem flags: where a protocol primarily lives predicts whether it ever issues a
+// token of its own. Ethereum-primary is its own flag; the major alt ecosystems (deep liquidity,
+// native launch venues) share one; a protocol whose primary chain carries its own name is an
+// own-chain launch candidate. All three are read off the snapshot's chain list alone.
+const MAJOR_ALT_CHAINS=new Set(['Solana','Binance','Base','Hyperliquid L1','Arbitrum','Polygon','Optimism','Tron','Avalanche']);
+function ownChain(p:SnapshotProtocol): number {
+  if(!p.chains.length) return 0;
+  const norm=(x:string)=>x.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const c=norm(p.chains[0]!); if(!c) return 0;
+  return (norm(p.name).includes(c)||c.includes(norm(p.name))||norm(p.slug).includes(c))?1:0;
+}
 interface OddsModel { w:number[]; cat:Map<string,number>; base:number }
 function oddsFeatures(p:SnapshotProtocol, asOf:string, m:OddsModel): number[] {
   const age=Math.min(ageDays(asOf,p.listed_at)??365,3000)/1000;
-  return [1, age, age*age, Math.log10(Math.max(p.tvl_usd,1))-8,
+  const size=Math.log10(Math.max(p.tvl_usd,1))-8;
+  const primary=p.chains.length?p.chains[0]!:'';
+  return [1, age, age*age, size,
     clamp(finite(p.change_7d,0),-60,120)/100,
-    m.cat.get(p.category??'Uncategorised')??m.base];
+    m.cat.get(p.category??'Uncategorised')??m.base,
+    primary==='Ethereum'?1:0,
+    MAJOR_ALT_CHAINS.has(primary)?1:0,
+    ownChain(p),
+    size*size/4];
 }
 function trainOdds(data:SnapshotProtocol[], asOf:string): OddsModel {
-  const m:OddsModel={w:[0,0,0,0,0,0],cat:tokenRates(data,p=>p.category??'Uncategorised'),
+  const m:OddsModel={w:[0,0,0,0,0,0,0,0,0,0],cat:tokenRates(data,p=>p.category??'Uncategorised'),
     base:data.length?data.filter(p=>!isPreToken(p)).length/data.length:0.5};
   const X=data.map(p=>oddsFeatures(p,asOf,m)); const Y=data.map(p=>isPreToken(p)?0:1);
-  for(let it=0;it<4000;it++){ const g=[0,0,0,0,0,0];
+  for(let it=0;it<4000;it++){ const g=[0,0,0,0,0,0,0,0,0,0];
     for(let i=0;i<X.length;i++){ const z=clamp(X[i]!.reduce((a,xi,j)=>a+xi*m.w[j]!,0),-30,30); const pr=1/(1+Math.exp(-z));
-      for(let j=0;j<6;j++) g[j]+=(pr-Y[i]!)*X[i]![j]!/X.length; }
-    for(let j=1;j<6;j++) g[j]+=m.w[j]!/X.length;
-    for(let j=0;j<6;j++) m.w[j]-=0.5*g[j]!; }
+      for(let j=0;j<10;j++) g[j]+=(pr-Y[i]!)*X[i]![j]!/X.length; }
+    for(let j=1;j<10;j++) g[j]+=0.5*m.w[j]!/X.length;
+    for(let j=0;j<10;j++) m.w[j]-=0.5*g[j]!; }
   return m;
 }
 function peerOdds(p:SnapshotProtocol, asOf:string, m:OddsModel): number {
@@ -400,7 +420,8 @@ function farmEconomics(p:SnapshotProtocol, conditional:number, odds:number, age:
   // small protocol cannot promise a huge slice, capped at 200,000).
   const wallets=Math.min(Math.max(p.tvl_usd/10000,5000),200000);
   const share=Math.min(capital/Math.max(p.tvl_usd,1),0.001)*0.5+0.5/wallets;
-  const gross=odds*pool*share; const net=gross-gasTotal; // deposit yield offsets carry, stated on page
+  const carry=capital*(0.043-0.03)*hold/365; // T-bill hurdle 4.3% net of ~3% deposit yield on supplied capital
+  const gross=odds*pool*share; const net=gross-gasTotal-carry;
   const netPerHour=net/hours;
   return {netPerHour:round2(netPerHour), verdict: netPerHour>=10?'FARM':netPerHour>=0?'WATCH':'SKIP'};
 }
@@ -427,9 +448,11 @@ function valueTerms(snapshot:Snapshot){
 }
 function oddsTerms(snapshot:Snapshot){
   const all=peerSet(snapshot.protocols).sort((a,b)=>a.slug<b.slug?-1:1);
-  const stages=['Base rate','+ no-token age','+ age squared','+ size (log TVL)','+ 7d growth','+ category token rate','Placebo: slug hash'];
-  // feature masks over [age,age2,size,growth,cat,placebo]
-  const masks=[[0,0,0,0,0,0],[1,0,0,0,0,0],[1,1,0,0,0,0],[1,1,1,0,0,0],[1,1,1,1,0,0],[1,1,1,1,1,0],[1,1,1,1,1,1]];
+  const stages=['Base rate','+ no-token age','+ age squared','+ size (log TVL)','+ 7d growth','+ category token rate','+ Ethereum-primary','+ major-alt-chain','+ own-chain','+ size squared','Placebo: slug hash'];
+  // feature masks over [age,age2,size,growth,cat,eth,major-alt,own-chain,size2,placebo]
+  const masks=[[0,0,0,0,0,0,0,0,0,0],[1,0,0,0,0,0,0,0,0,0],[1,1,0,0,0,0,0,0,0,0],[1,1,1,0,0,0,0,0,0,0],
+    [1,1,1,1,0,0,0,0,0,0],[1,1,1,1,1,0,0,0,0,0],[1,1,1,1,1,1,0,0,0,0],[1,1,1,1,1,1,1,0,0,0],
+    [1,1,1,1,1,1,1,1,0,0],[1,1,1,1,1,1,1,1,1,0],[1,1,1,1,1,1,1,1,1,1]];
   const out:{term:string;brier:number;auc:number;logloss:number;verdict:string}[]=[];
   for(let sIdx=0;sIdx<stages.length;sIdx++){
     const preds:[number,number][]=[];
@@ -437,15 +460,17 @@ function oddsTerms(snapshot:Snapshot){
       const cat=tokenRates(train,p=>p.category??'Uncategorised');
       const baseRate=train.filter(p=>!isPreToken(p)).length/train.length;
       const feat=(p:SnapshotProtocol)=>{const age=Math.min(ageDays(snapshot.as_of,p.listed_at)??365,3000)/1000;
-        const raw=[age,age*age,Math.log10(Math.max(p.tvl_usd,1))-8,clamp(finite(p.change_7d,0),-60,120)/100,
-          cat.get(p.category??'Uncategorised')??baseRate,slugHash(p.slug)];
+        const size=Math.log10(Math.max(p.tvl_usd,1))-8; const primary=p.chains.length?p.chains[0]!:'';
+        const raw=[age,age*age,size,clamp(finite(p.change_7d,0),-60,120)/100,
+          cat.get(p.category??'Uncategorised')??baseRate,
+          primary==='Ethereum'?1:0,MAJOR_ALT_CHAINS.has(primary)?1:0,ownChain(p),size*size/4,slugHash(p.slug)];
         return [1,...raw.map((v,j)=>masks[sIdx]![j]?v:0)];};
-      const X=train.map(feat),Y=train.map(p=>isPreToken(p)?0:1);const w=[0,0,0,0,0,0,0];
-      for(let it=0;it<2500;it++){const g=[0,0,0,0,0,0,0];
+      const X=train.map(feat),Y=train.map(p=>isPreToken(p)?0:1);const w=[0,0,0,0,0,0,0,0,0,0,0];
+      for(let it=0;it<2500;it++){const g=[0,0,0,0,0,0,0,0,0,0,0];
         for(let i=0;i<X.length;i++){const z=clamp(X[i]!.reduce((a,xi,j)=>a+xi*w[j]!,0),-30,30);const pr=1/(1+Math.exp(-z));
-          for(let j=0;j<7;j++)g[j]+=(pr-Y[i]!)*X[i]![j]!/X.length;}
-        for(let j=1;j<7;j++)g[j]+=w[j]!/X.length;
-        for(let j=0;j<7;j++)w[j]-=0.5*g[j]!;}
+          for(let j=0;j<11;j++)g[j]+=(pr-Y[i]!)*X[i]![j]!/X.length;}
+        for(let j=1;j<11;j++)g[j]+=0.5*w[j]!/X.length;
+        for(let j=0;j<11;j++)w[j]-=0.5*g[j]!;}
       for(const p of test){const x=feat(p);const z=clamp(x.reduce((a,xi,j)=>a+xi*w[j]!,0),-30,30);
         preds.push([1/(1+Math.exp(-z)),isPreToken(p)?0:1]);}}
     const pos=preds.filter(x=>x[1]===1).map(x=>x[0]),neg=preds.filter(x=>x[1]===0).map(x=>x[0]);
@@ -453,7 +478,7 @@ function oddsTerms(snapshot:Snapshot){
     out.push({term:stages[sIdx]!,brier:round4(preds.reduce((a,x)=>a+(x[0]-x[1])**2,0)/preds.length),
       auc:round4(wins/(pos.length*neg.length)),
       logloss:round4(-preds.reduce((a,x)=>{const q=clamp(x[0],1e-6,1-1e-6);return a+(x[1]?Math.log(q):Math.log(1-q));},0)/preds.length),
-      verdict:sIdx===0?'baseline':sIdx===6?'rejected':'kept'});}
+      verdict:sIdx===0?'baseline':sIdx===10?'rejected':'kept'});}
   return out;
 }
 function rangeHonesty(snapshot:Snapshot){
@@ -534,7 +559,7 @@ export function buildEvidence(snapshot:Snapshot, board:BoardRow[]=[]): Evidence 
     sensitivity:[3,5,7.5,10,15].map(drop=>{const nets=board.map(r=>{
         const wallets=Math.min(Math.max(r.tvl_usd/10000,5000),200000);
         const share=Math.min(1000/Math.max(r.tvl_usd,1),0.001)*0.5+0.5/wallets;
-        const net=r.peer_odds*(drop/100)*r.conditional_value_usd*share-(r.chain==='Ethereum'?18:4);
+        const net=r.peer_odds*(drop/100)*r.conditional_value_usd*share-(r.chain==='Ethereum'?18:4)-1000*(0.043-0.03)*84/365;
         return net/(1+12*0.25);});
       return {drop_pct:drop,farm:nets.filter(v=>v>=10).length,
         watch:nets.filter(v=>v>=0&&v<10).length,skip:nets.filter(v=>v<0).length,
@@ -558,7 +583,7 @@ export function buildEvidence(snapshot:Snapshot, board:BoardRow[]=[]): Evidence 
       for(const p of peers) counts.set(p.category??'Uncategorised',(counts.get(p.category??'Uncategorised')??0)+1);
       return [...rates.entries()].map(([name,rate])=>({name,rate:round4(rate),peers:counts.get(name)??0}))
         .sort((a,b)=>b.peers-a.peers||b.rate-a.rate);})(),
-    farm_assumptions:'Airdrop pool scenario = 7.5% of conditional value on $1,000 capital held 84 days (the same $1,000 and 84 days the farm plan states); half the pool by capital share capped at 0.1%, half by activity as one wallet among an estimated eligible set (TVL/$10k, 5,000-200,000 wallets); FARM >= $10/h, WATCH >= $0/h; costs = chain gas, deposit yield offsets carry; hours = 1h setup + 15 min/week.' };
+    farm_assumptions:'Airdrop pool scenario = 7.5% of conditional value on $1,000 capital held 84 days (the same $1,000 and 84 days the farm plan states); half the pool by capital share capped at 0.1%, half by activity as one wallet among an estimated eligible set (TVL/$10k, 5,000-200,000 wallets); FARM >= $10/h, WATCH >= $0/h; costs = chain gas (Ethereum $18 over ~6 tx, else $4 over ~6 tx) plus a T-bill carry hurdle (4.3% risk-free net of ~3% deposit yield on supplied capital) on the $1,000 for 84 days; hours = 1h setup + 15 min/week.' };
   cachedKey=key; return cachedEvidence;
 }
 

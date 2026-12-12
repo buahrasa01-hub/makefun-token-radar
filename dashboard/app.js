@@ -1,8 +1,9 @@
-// Token Radar (radar-9.0): reads window.RADAR (written by main.ts), no network.
+// Token Radar (radar-10.0): reads window.RADAR (written by main.ts), no network.
 // Model: expected value = peer odds x Huber conditional value. Conditional = exp(8.780+0.416 ln TVL)
 // on 94 board-like priced comps x shrunk category residual x missing-date adjustment; odds =
-// logistic(age, age^2, log TVL, 7d growth, category token rate) on 518 peers. Held out: value
-// walk-forward miss x2.09 (5-fold x3.63, LOO x3.44), odds AUC 0.827 / Brier 0.161, placebos rejected.
+// logistic(age, age^2, log TVL, 7d growth, category token rate, Ethereum-primary, major-alt-chain,
+// own-chain, size^2; ridge lambda 0.5) on 518 peers. Held out twice (5-fold + walk-forward): value
+// walk-forward miss x2.09 (5-fold x3.63, LOO x3.44), odds AUC 0.845 / Brier 0.153, placebos rejected.
 // Board: all 40 watchlist + 20 off-list + 138 early = 198 ranked; 416 token-recorded and 144
 // wrapped/staked/bridge/CEX products are separated into Live/Ledger, never ranked. Every row's
 // farm plan is costed (deposit, gas, fees, time) and verdicts recompute live in the sandbox.
@@ -59,7 +60,8 @@
     var share = Math.min(state.deposit / Math.max(r.tvl_usd, 1), 0.001) * 0.5 + 0.5 / wallets; // half capital, half activity
     var gross = r.peer_odds * (state.drop / 100) * r.conditional_value_usd * share;
     var gas = r.chain === 'Ethereum' ? 18 : 4;
-    var net = gross - gas;
+    var carry = state.deposit * (0.043 - 0.03) * (state.horizon * 7) / 365; // T-bill hurdle net of deposit yield
+    var net = gross - gas - carry;
     var perHour = net / (1 + state.horizon * 0.25);
     return { net: net, perHour: perHour, gross: gross, gas: gas, share: share,
       verdict: perHour >= 10 ? 'FARM' : perHour >= 0 ? 'WATCH' : 'SKIP' };
@@ -168,7 +170,7 @@
       el('div', { class: 'rail-metrics', 'aria-label': 'Model evidence summary' },
         kpi('Walk-forward miss', '\u00d7' + e.walkfwd_miss_factor.toFixed(2), 'median, n=' + e.walkfwd_n + ' \u00b7 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 LOO \u00d7' + e.loo_miss_factor.toFixed(2)),
         kpi('Printed range holds', Math.round(rh.inside_p25_p75 * 100) + '% / ' + Math.round(rh.inside_p10_p90 * 100) + '%', 'vs 50% / 80% stated, held-out \u2014 calibrated'),
-        kpi('Token odds \u00b7 Brier / AUC', e.odds_brier_heldout.toFixed(3) + ' / ' + e.odds_auc_heldout.toFixed(3), 'base rate ' + e.odds_base_rate.toFixed(3) + ' \u00b7 n=' + e.odds_n + ' peers \u00b7 walk-fwd AUC ' + e.odds_walkfwd_auc.toFixed(3)),
+        kpi('Token odds \u00b7 Brier / AUC', e.odds_brier_heldout.toFixed(3) + ' / ' + e.odds_auc_heldout.toFixed(3), 'held out twice: 5-fold above \u00b7 walk-fwd AUC ' + e.odds_walkfwd_auc.toFixed(3) + ' / Brier ' + e.odds_walkfwd_brier.toFixed(3) + ' \u00b7 n=' + e.odds_n + ' peers'),
         kpi('Terms survived', e.value_terms.filter(function (t) { return t.verdict === 'kept'; }).length + ' value \u00b7 ' + e.odds_terms.filter(function (t) { return t.verdict === 'kept'; }).length + ' odds', 'kept on held-out median miss / Brier; placebos rejected'),
         kpi('Worth farming', fc.farm + ' of ' + DATA.board_size, fc.watch + ' marginal \u00b7 ' + fc.skip + ' skip at $1k / 7.5% / 12wk'),
         kpi('Watchlist covered', DATA.watchlist_rows + ' / ' + DATA.watchlist_size, '+' + DATA.off_list_size + ' off-list \u00b7 ' + DATA.early_size + ' early beyond the list')),
@@ -187,7 +189,8 @@
         el('li', { text: 'Ranks 1\u2013' + DATA.board_size + ' in order, values never rise' }),
         el('li', { text: 'Totals ' + fmtUsd(e.board_tvl_usd) + ' TVL \u00b7 ' + fmtUsd(e.board_ev_usd) + ' EV' }),
         el('li', { text: 'Checksum ' + e.checksum + ' = board.json' }),
-        el('li', { text: 'Ledger ' + total + '/' + total + ' \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs \u00b7 placebos rejected' })));
+        el('li', { text: 'Integrity strip: ledger ' + total + '/' + total + ' \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs \u00b7 watchlist ' + e.integrity.watchlist_covered + '/' + e.integrity.watchlist_size }),
+        el('li', { text: 'Every term held out twice (5-fold + walk-forward); placebos rejected' })));
     var equation = el('div', { class: 'equation-strip', 'aria-label': 'Model equation' },
       el('span', { class: 'eq-chip eq-main', text: 'Expected value' }), el('span', { class: 'eq-op', text: '=' }),
       el('span', { class: 'eq-chip', text: 'peer odds' }), el('span', { class: 'eq-op', text: '\u00d7' }),
@@ -284,7 +287,7 @@
         })),
         el('button', { type: 'button', text: 'CSV', onclick: function () { exportRows('csv'); } }),
         el('button', { type: 'button', text: 'JSON', onclick: function () { exportRows('json'); } }),
-        el('span', { class: 'note', text: 'gas by chain (Ethereum $18, else $4 total), $1k capital, half the pool by capital share capped at 0.1%, half by activity (one wallet of TVL/$10k, 5k-200k), FARM \u2265 $10/h, hands-on 1h setup + 15 min/wk \u2014 recomputed live' })
+        el('span', { class: 'note', text: 'gas by chain (Ethereum $18/~6 tx, else $4/~6 tx) + T-bill carry hurdle net of deposit yield, $1k capital, half the pool by capital share capped at 0.1%, half by activity (one wallet of TVL/$10k, 5k-200k), FARM \u2265 $10/h, hands-on 1h setup + 15 min/wk \u2014 recomputed live' })
       )
     );
   }
@@ -391,13 +394,13 @@
     var formula = [
       'conditional = exp(' + e.huber_intercept.toFixed(3) + ' + ' + e.huber_slope.toFixed(3) + ' \u00d7 ln TVL)  [Huber IRLS, ' + e.live_usable + ' board-like priced comps]',
       '            \u00d7 category residual (shrunk) \u00d7 missing-date adjustment; bridge/staking/CEX comps excluded',
-      'peer odds   = logistic(age, age^2, log TVL, 7d growth, category token rate) on ' + e.odds_n + ' peers',
+      'peer odds   = logistic(age, age^2, log TVL, 7d growth, category rate, Ethereum-primary, major-alt-chain, own-chain, size^2; ridge 0.5) on ' + e.odds_n + ' peers',
       'expected    = conditional \u00d7 peer odds        rank range = bootstrap 10\u201390th pct, ' + e.bootstrap_reps + ' refits',
       '',
-      'HELD-OUT (5-fold, deterministic): Huber median |log error| ' + e.huber_heldout_median_log_error.toFixed(3) + ' vs TVL\u00d70.2 baseline ' + e.baseline_heldout_median_log_error.toFixed(3),
+      'HELD OUT TWICE (5-fold + walk-forward, deterministic): Huber median |log error| ' + e.huber_heldout_median_log_error.toFixed(3) + ' vs TVL\u00d70.2 baseline ' + e.baseline_heldout_median_log_error.toFixed(3),
       'peer odds AUC ' + e.odds_auc_heldout.toFixed(3) + ', Brier ' + e.odds_brier_heldout.toFixed(3) + '  (n=' + e.odds_n + ', rates in-fold; walk-fwd AUC ' + e.odds_walkfwd_auc.toFixed(3) + ', Brier ' + e.odds_walkfwd_brier.toFixed(3) + ')',
       'value miss: 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 leave-one-out \u00d7' + e.loo_miss_factor.toFixed(2) + ' \u00b7 walk-forward \u00d7' + e.walkfwd_miss_factor.toFixed(2) + ' (n=' + e.walkfwd_n + '), all on the same ' + e.live_usable + ' comps',
-      'integrity: ' + e.integrity.protocols + ' protocols \u00b7 ' + e.integrity.pre_token + ' pre-token \u00b7 ' + e.integrity.live_usable + ' live usable \u00b7 ' + e.integrity.missing_listed_at + ' missing listed_at \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs',
+      'integrity strip: ' + e.integrity.protocols + ' protocols \u00b7 ' + e.integrity.pre_token + ' pre-token \u00b7 ' + e.integrity.live_usable + ' live usable \u00b7 ' + e.integrity.missing_listed_at + ' missing listed_at \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs',
       'farm: ' + e.farm_assumptions
     ].join('\n');
     return el('section', { class: 'section', id: 'model' },

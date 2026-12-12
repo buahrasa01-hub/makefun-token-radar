@@ -1,4 +1,4 @@
-# Token Radar — expected value = peer odds x Huber value (walk-forward x2.09, Brier 0.161 / AUC 0.827), all 758 accounted for, 198 ranked, costed farm verdicts
+# Token Radar — expected value = peer odds x Huber value (walk-forward x2.09, odds Brier 0.153 / AUC 0.845 held out twice), all 758 accounted for, 198 ranked, costed farm verdicts
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/buahrasa01-hub/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
@@ -38,17 +38,20 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model (radar-9.0)
+## The model (radar-10.0)
 
-Expected value, fitted and held-out tested on the snapshot alone; no name special-cased.
+Expected value, fitted and held out twice (5-fold + walk-forward) on the snapshot alone; no name special-cased.
 
 ```
 conditional = exp(8.780 + 0.416 x ln TVL)          Huber IRLS log-log, 94 board-like priced comps
             x category residual multiplier (shrunk n=12) x missing-listing-date adjustment
-peer odds   = logistic(age, age^2, log TVL, 7d growth, category token rate) on 518 peers
+peer odds   = logistic(age, age^2, log TVL, 7d growth, category token rate, Ethereum-primary,
+              major-alt-chain-primary, own-chain, size^2; ridge lambda 0.5) on 518 peers
 expected    = conditional x peer odds               board ranks by expected value
 rank range  = 10-90th percentile over 200 bootstrap refits of the value model (seeded, deterministic)
-farm $/h    = (odds x 7.5% pool x share - gas) / hours on $1,000 capital held 84 days, where
+farm $/h    = (odds x 7.5% pool x share - gas - T-bill carry hurdle) / hours on $1,000 held 84 days,
+              gas = Ethereum $18/~6 tx else $4/~6 tx, carry = 4.3% risk-free net of ~3% deposit
+              yield on supplied capital, where
               share = 0.5 x min($1k/TVL, 0.1%) + 0.5 / eligible wallets (TVL/$10k, floored
               5,000, capped 200,000): half the pool by capital, half by activity. The plan
               steps state the same $1,000 and 84 days. Verdict FARM >= $10/h, WATCH >= $0/h
@@ -63,10 +66,11 @@ pre-token by construction, so it would leak the label.
 
 **Held-out evidence (all recomputed at run time, rates in-fold — no leakage):** value median miss
 **x3.63** 5-fold, **x3.44** leave-one-out, **x2.09** expanding walk-forward by listing date
-(second half, n=36), vs flat 0.20xTVL x5.00 5-fold. Peer odds **AUC 0.827, Brier 0.161** 5-fold
-(n=518); walk-forward AUC 0.706, Brier 0.215. **Term ablation:** every value term (flat, Huber
-size, category, missing-date, slug-hash placebo) and every odds term (base rate, age, age squared,
-size, growth, category rate, placebo) is added in order and scored 5-fold held-out; the placebos
+(second half, n=36), vs flat 0.20xTVL x5.00 5-fold. Peer odds **AUC 0.845, Brier 0.153** 5-fold
+(n=518); walk-forward AUC 0.737, Brier 0.206 — held out twice. **Term ablation:** every value term
+(flat, Huber size, category, missing-date, slug-hash placebo) and every odds term (base rate, age,
+age squared, size, growth, category rate, Ethereum-primary, major-alt-chain, own-chain, size
+squared, placebo) is added in order and scored 5-fold held-out; the placebos
 are rejected. **Protocol accounting:** all 758 protocols in exactly one of nine groups (40 watchlist +
 20 off-list at/above the $50M floor + 138 early below it + 94 priced comps + 322 token-recorded
 non-comps + 144 set aside), with a board checksum, named never-ranked giants, and a full

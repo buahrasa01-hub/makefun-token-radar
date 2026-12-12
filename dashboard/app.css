@@ -207,7 +207,7 @@ body{background:#eceae4;font-size:13px}
 .rail-metrics{display:grid;border-top:1px solid #2b313a}
 .rail .kpi{background:transparent;border:0;border-bottom:1px solid #2b313a;border-radius:0;padding:8px 0 7px;grid-template-columns:1fr auto;column-gap:12px;align-items:baseline}
 .rail .kpi span{color:#9aa2ae;grid-column:1}
-.rail .kpi b{color:#f5f2ea;font-size:17px;grid-column:2;grid-row:1;text-align:right}
+.rail .kpi b{color:#f5f2ea;font-size:21px;grid-column:2;grid-row:1;text-align:right}
 .rail .kpi small{color:#8b929e;grid-column:1/-1;font-size:11px}
 .rail-acct h3,.rail-warn b{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#e8a33d}
 .rail-acct .acct-sum{color:#9aa2ae}
