@@ -9,7 +9,7 @@
 // instead: the protocols whose token already trades, and the wrapped, staked, bridged or versioned
 // products of such a protocol, none of which are a launch target of their own.
 //
-// Implied value (radar-11.0). Expected value = peer odds x Huber conditional value, both fitted
+// Implied value (radar-12.0). Expected value = peer odds x Huber conditional value, both fitted
 // and held-out tested twice on the snapshot alone (5-fold and walk-forward); no name is
 // special-cased. Conditional value is a Huber IRLS log-log size curve on board-like priced comps,
 // times a shrunk category residual and a missing-listing-date adjustment. Peer odds are logistic
@@ -44,7 +44,7 @@ export interface Snapshot {
 }
 
 /** The model's version label: the dashboard names it and the board carries it. */
-export const MODEL_VERSION = 'radar-11.0';
+export const MODEL_VERSION = 'radar-12.0';
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
