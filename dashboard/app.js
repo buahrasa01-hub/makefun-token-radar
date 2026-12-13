@@ -1,4 +1,4 @@
-// Token Radar (radar-16.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
+// Token Radar (radar-17.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -136,7 +136,7 @@ function heroParts() {
     return el('span', null, el('i', { style: 'background:' + colors[i] }), g.label.replace('Ranked \u00b7 ','').replace('Token trades \u00b7 ','').replace('Token recorded \u00b7 ','').replace('Out \u00b7 ','Out ') + ' ', el('b', { text: String(g.count) }));
   }));
   function termTable(title, head, rows) {
-    return el('div', { class: 'ev-card' }, el('h3', { text: title }),
+    return el('div', { class: 'ev-card terms' }, el('h3', { text: title }),
       el('table', { class: 'mini' }, el('thead', null, el('tr', null, head.map(function (h) { return el('th', { text: h }); }))),
         el('tbody', null, rows)));
   }
@@ -198,9 +198,6 @@ function heroParts() {
           el('p', { class: 'note', text: 'Green = measured held-out coverage; outline = stated band. Close, not exact \u2014 bands stay honest.' })),
         el('p', { class: 'note', text: 'Multiple \u2248 exp(' + e.huber_intercept.toFixed(2) + ')\u00b7TVL^' + e.huber_slope.toFixed(3) + ' on ' + e.live_usable + ' priced comps; scale ' + e.huber_scale.toFixed(3) + '. Size is the signal \u2014 bands stay wide.' }))));
   return { rail: rail, equation: equation, evidence: evidence };
-}
-function fact(label, value, cls) {
-  return el('div', { class: 'fact ' + (cls || '') }, el('span', { class: 'k', text: label }), el('b', { text: value }));
 }
 function tabs() {
   var views = [['board', 'Board'], ['ledger', 'Ledger \u00b7 all ' + DATA.protocol_count],
@@ -527,6 +524,14 @@ function openDetail(slug, scroll) {
     el('div', { class: 'dtile' }, el('span', { text: 'Peer odds' }), el('b', { text: Math.round(row.peer_odds * 100) + '%' }), el('small', { text: 'if it launches ' + fmtUsd(row.conditional_value_usd) })),
     el('div', { class: 'dtile' }, el('span', { text: 'Farm verdict' }), el('b', { text: row.farm_verdict }), el('small', { text: '$' + row.farm_net_per_hour_usd.toFixed(2) + '/h net' })),
     el('div', { class: 'dtile' }, el('span', { text: 'Rank range' }), el('b', { text: '#' + row.rank_lo + '\u2013' + row.rank_hi }), el('small', { text: 'bootstrap 10\u201390th pct' }))));
+  // EV interval, linear to P90: thin P10-P90, thick P25-P75, dot EV.
+  var lp = function (v) { return Math.max(0, Math.min(100, v / row.ev_p90_usd * 100)); };
+  inner.appendChild(el('div', { class: 'detail-range' },
+    el('span', { class: 'range drange', 'aria-hidden': 'true' },
+      el('i', { class: 'r90', style: 'left:' + lp(row.ev_p10_usd) + '%;width:' + (100 - lp(row.ev_p10_usd)) + '%' }),
+      el('i', { class: 'r75', style: 'left:' + lp(row.ev_lo_usd) + '%;width:' + Math.max(2, lp(row.ev_hi_usd) - lp(row.ev_lo_usd)) + '%' }),
+      el('i', { class: 'rdot', style: 'left:' + lp(row.implied_value_usd) + '%' })),
+    el('span', { class: 'sub num', text: 'P10 ' + fmtUsd(row.ev_p10_usd) + ' \u00b7 thick P25\u2013P75 ' + fmtUsd(row.ev_lo_usd) + '\u2013' + fmtUsd(row.ev_hi_usd) + ' \u00b7 EV ' + fmtUsd(row.implied_value_usd) + ' \u00b7 P90 ' + fmtUsd(row.ev_p90_usd) })));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Implied value' }),
     el('div', { class: 'equation eq2' },
@@ -541,11 +546,11 @@ function openDetail(slug, scroll) {
       eq('Bootstrap rank range', '#' + row.rank_lo + '\u2013' + row.rank_hi),
       eq('Farm verdict', row.farm_verdict + ' $' + row.farm_net_per_hour_usd.toFixed(2) + '/h')
     ),
-    el('p', { class: 'note', style: 'margin-top:10px', text: 'Model ' + DATA.model_version + ' recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(100, row.implied_value_usd * 0.001) ? ', the number board.json carries (to rounding).' : ', which differs from the board: the data is stale.') + ' This is an estimate, not a price and not a forecast.' })
+    el('p', { class: 'note', style: 'margin-top:6px', text: 'Model ' + DATA.model_version + ' recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(100, row.implied_value_usd * 0.001) ? ', the number board.json carries (to rounding).' : ', which differs from the board: the data is stale.') + ' This is an estimate, not a price and not a forecast.' })
   ));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Farm plan' }),
-    el('p', { class: 'note', style: 'margin-bottom:12px', text: 'Category/chain/TVL/age-specific. Cost and time are estimates.' }),
+    el('p', { class: 'note', style: 'margin-bottom:6px', text: 'Category/chain/TVL/age-specific. Cost and time are estimates.' }),
     el('ol', { class: 'steps' }, (row.farm_steps || []).map(function (s) {
       var at = s.indexOf(' Cost: ');
       var action = at >= 0 ? s.slice(0, at) : s;
