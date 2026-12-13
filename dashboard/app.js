@@ -1,4 +1,4 @@
-// Token Radar (radar-15.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
+// Token Radar (radar-16.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -116,7 +116,7 @@ function header() {
   var farmRows = shown.map(farmCalc).filter(function (f) { return f.verdict === 'FARM'; });
   var farm = farmRows.length, best = farmRows.reduce(function (a, f) { return Math.max(a, f.perHour); }, 0);
   var title = state.verdict === 'all' ? 'Ranked board' : shown.length + ' ' + state.verdict + ' verdicts';
-  var sub = state.verdict === 'all' ? 'No-token protocols, strongest expected value first \u00b7 bar = P10\u2013P90, thick = P25\u2013P75, dot = EV.'
+  var sub = state.verdict === 'all' ? 'No-token protocols, strongest expected value first \u00b7 bar = P10\u2013P90 linear to widest shown, thick = P25\u2013P75, dot = EV.'
     : 'Live sandbox: $' + state.deposit / 1000 + 'k deposit \u00b7 ' + state.drop + '% drop share \u00b7 ' + state.horizon + ' wk \u00b7 gas + T-bill hurdle in every verdict.';
   return el('div', { class: 'panel-head' },
     el('div', null, el('h2', { text: title }), el('span', { class: 'sub', text: sub })),
@@ -289,7 +289,7 @@ function sortable(key, label) {
 }
 function boardTable() {
   var rows = sortRows(rowsFor(state.seg));
-  var max = DATA.rows[0] ? DATA.rows[0].implied_value_usd : 1;
+  var scale = rows.reduce(function (a, r) { return Math.max(a, r.ev_p90_usd); }, 1);
   var thead = el('thead', null, el('tr', null,
     sortable('rank', '# \u00b7 range'), sortable('name', 'Protocol'), sortable('tvl', 'TVL'),
     sortable('change', '7d'), sortable('age', 'No token for'), el('th',{scope:'col',text:'Token odds'}),
@@ -310,7 +310,7 @@ function boardTable() {
     tr.appendChild(el('td', { class: 'num' }, fmtAge(r.age_days), el('span', { class: 'sub num', text: r.age_days === null ? '' : '(' + fmtInt(r.age_days) + 'd)' })));
     tr.appendChild(el('td', null, el('span', { class: 'odds' }, el('span', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(r.peer_odds * 100) + '%' })), el('b', { text: Math.round(r.peer_odds * 100) + '%' }))));
     tr.appendChild(el('td', { class: 'num', text: fmtUsd(r.conditional_value_usd) }));
-    var lp = function (v) { return Math.max(0, Math.min(100, (Math.log10(Math.max(v, 2e6)) - 6.3) / (Math.log10(max * 1.7) - 6.3) * 100)); };
+    var lp = function (v) { return Math.max(0, Math.min(100, v / scale * 100)); };
     var rng = el('span', { class: 'range', 'aria-hidden': 'true' },
       el('i', { class: 'r90', style: 'left:' + lp(r.ev_p10_usd) + '%;width:' + Math.max(2, lp(r.ev_p90_usd) - lp(r.ev_p10_usd)) + '%' }),
       el('i', { class: 'r75', style: 'left:' + lp(r.ev_lo_usd) + '%;width:' + Math.max(2, lp(r.ev_hi_usd) - lp(r.ev_lo_usd)) + '%' }),
