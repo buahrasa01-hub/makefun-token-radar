@@ -1,12 +1,6 @@
-// Token Radar (radar-12.0): reads window.RADAR (written by main.ts), no network.
-// Model: expected value = peer odds x Huber conditional value. Conditional = exp(8.780+0.416 ln TVL)
-// on 94 board-like priced comps x shrunk category residual x missing-date adjustment; odds =
-// logistic(age, age^2, log TVL, 7d growth, category token rate, Ethereum-primary, major-alt-chain,
-// own-chain, size^2; ridge lambda 0.5) on 518 peers. Held out twice (5-fold + walk-forward): value
-// walk-forward miss x2.09 (5-fold x3.63, LOO x3.44), odds AUC 0.845 / Brier 0.153, placebos rejected.
-// Board: all 40 watchlist + 20 off-list + 138 early = 198 ranked; 416 token-recorded and 144
-// wrapped/staked/bridge/CEX products are separated into Live/Ledger, never ranked. Every row's
-// farm plan is costed (deposit, gas, fees, time) and verdicts recompute live in the sandbox.
+// Token Radar (radar-13.0): reads window.RADAR (written by main.ts), no network.
+// EV = peer odds x Huber conditional value; held out twice (5-fold + walk-forward): AUC 0.845 / Brier 0.153, walk-fwd miss x2.09, placebos rejected.
+// 198 ranked (40 watchlist + 20 off-list + 138 early); 758 accounted; farm verdicts recompute live (gas + T-bill hurdle).
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -123,7 +117,7 @@ function header() {
   var max = biggest ? biggest.implied_value_usd : 1;
   var head = el('div', { class: 'panel-head' },
     el('div', null, el('h2', { text: 'Ranked board' }), el('span', { class: 'sub', text: 'Every protocol whose record carries no token, strongest implied value first.' })),
-    el('span', { class: 'sub', text: fmtInt(rowsFor(state.seg).length) + ' of ' + DATA.board_size + ' rows \u00b7 ' + fmtUsd(DATA.evidence.board_tvl_usd) + ' TVL \u00b7 ' + fmtUsd(DATA.evidence.board_ev_usd) + ' implied \u00b7 click a row for detail, peers and farm plan' })
+    el('span', { class: 'sub', text: fmtInt(rowsFor(state.seg).length) + ' of ' + DATA.board_size + ' rows \u00b7 ' + fmtUsd(DATA.evidence.board_tvl_usd) + ' TVL \u00b7 ' + fmtUsd(DATA.evidence.board_ev_usd) + ' implied \u00b7 click a row: detail + farm plan' })
   );
   return head;
 }
@@ -546,7 +540,7 @@ function openDetail(slug, scroll) {
   ));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Farm plan' }),
-    el('p', { class: 'note', style: 'margin-bottom:12px', text: 'Derived from this protocol\u2019s category, chain, TVL and age, so a lending plan differs from a DEX, RWA or curator plan. Cost and time are estimates.' }),
+    el('p', { class: 'note', style: 'margin-bottom:12px', text: 'Category/chain/TVL/age-specific. Cost and time are estimates.' }),
     el('ol', { class: 'steps' }, (row.farm_steps || []).map(function (s) {
       var at = s.indexOf(' Cost: ');
       var action = at >= 0 ? s.slice(0, at) : s;
