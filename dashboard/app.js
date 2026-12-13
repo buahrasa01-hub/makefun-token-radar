@@ -1,4 +1,4 @@
-// Token Radar (radar-19.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
+// Token Radar (radar-20.0): window.RADAR only, no network. EV = peer odds x Huber value.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -45,10 +45,10 @@ function impliedOf(row) {
 }
 function farmCalc(r) {
   var wallets = Math.min(Math.max(r.tvl_usd / 10000, 5000), 200000);
-  var share = Math.min(state.deposit / Math.max(r.tvl_usd, 1), 0.001) * 0.5 + 0.5 / wallets; // half capital, half activity
+  var share = Math.min(state.deposit / Math.max(r.tvl_usd, 1), 0.001) * 0.5 + 0.5 / wallets;
   var gross = r.peer_odds * (state.drop / 100) * r.conditional_value_usd * share;
   var gas = r.chain === 'Ethereum' ? 18 : 4;
-  var carry = state.deposit * (0.043 - 0.03) * (state.horizon * 7) / 365; // T-bill hurdle net of deposit yield
+  var carry = state.deposit * (0.043 - 0.03) * (state.horizon * 7) / 365;
   var net = gross - gas - carry;
   var perHour = net / (1 + state.horizon * 0.25);
   return { net: net, perHour: perHour, gross: gross, gas: gas, share: share,
@@ -116,8 +116,8 @@ function header() {
   var farmRows = shown.map(farmCalc).filter(function (f) { return f.verdict === 'FARM'; });
   var farm = farmRows.length, best = farmRows.reduce(function (a, f) { return Math.max(a, f.perHour); }, 0);
   var title = state.verdict === 'all' ? 'Ranked board' : shown.length + ' ' + state.verdict + ' verdicts';
-  var sub = state.verdict === 'all' ? 'bar P10\u2013P90 linear to widest shown, thick P25\u2013P75, dot EV \u00b7 FARM \u2265 $10/h net after gas + T-bill'
-    : '$' + state.deposit / 1000 + 'k deposit \u00b7 ' + state.drop + '% drop \u00b7 ' + state.horizon + ' wk \u00b7 gas + T-bill hurdle in every verdict';
+  var sub = state.verdict === 'all' ? 'bar P10\u2013P90 linear, thick P25\u2013P75, dot EV \u00b7 FARM \u2265 $10/h after gas + T-bill'
+    : '$' + state.deposit / 1000 + 'k \u00b7 ' + state.drop + '% drop \u00b7 ' + state.horizon + ' wk \u00b7 board ranks kept \u2014 gaps are non-FARM rows';
   return el('div', { class: 'panel-head' },
     el('div', null, el('h2', { text: title }), el('span', { class: 'sub', text: sub })),
     el('span', { class: 'sub head-sum', text: shown.length + ' rows \u00b7 ' + fmtUsd(ev) + ' EV \u00b7 ' + farm + ' FARM' + (best ? ' \u00b7 best $' + best.toFixed(2) + '/h' : '') }));
@@ -151,18 +151,18 @@ function heroParts() {
       el('td', { class: 'num', text: t.auc.toFixed(3) }), el('td', { class: 'num', text: t.logloss.toFixed(3) }),
       el('td', { class: 'verdict-' + t.verdict, text: t.verdict }));
   });
-  var rh = e.range_honesty;
+  var rh = e.range_honesty, firstFarm = DATA.rows.filter(function (r) { return r.farm_verdict === 'FARM'; })[0];
   var rail = el('aside', { class: 'rail', id: 'top' },
     el('div', { class: 'rail-brand' },
       el('span', { class: 'rail-kicker', text: 'Pre-token launch desk' }),
       el('h1', { text: 'Token Launch Radar' }),
-      el('p', { class: 'lede', text: DATA.board_size + ' pre-token protocols ranked by expected launch value \u2014 odds first, evidence attached.' }),
+      el('p', { class: 'lede', text: DATA.board_size + ' pre-token protocols by expected launch value \u2014 odds first, evidence attached.' }),
       el('p', { class: 'snap-note', text: 'Snapshot ' + DATA.as_of + ' \u00b7 ' + DATA.protocol_count + ' protocols\nModel ' + DATA.model_version + ' \u00b7 refitted in-page' })),
     el('div', { class: 'rail-metrics', 'aria-label': 'Model evidence summary' },
       kpi('AUC / Brier', e.odds_auc_heldout.toFixed(3) + ' / ' + e.odds_brier_heldout.toFixed(3), 'HELD OUT TWICE \u00b7 walk-fwd ' + e.odds_walkfwd_auc.toFixed(3) + ' / ' + e.odds_walkfwd_brier.toFixed(3) + ' \u00b7 n=' + e.odds_n + ' peers'),
       kpi('Walk-forward miss', '\u00d7' + e.walkfwd_miss_factor.toFixed(2), 'median n=' + e.walkfwd_n + ' \u00b7 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 LOO \u00d7' + e.loo_miss_factor.toFixed(2)),
       kpi('Accounted', total + ' / ' + total, DATA.board_size + ' ranked \u00b7 ' + DATA.live_size + ' recorded \u00b7 ' + DATA.product_size + ' aside'),
-      kpi('Worth farming', fc.farm + ' FARM', fc.watch + ' WATCH \u00b7 ' + fc.skip + ' SKIP at $1k/7.5%/12wk'),
+      kpi('Worth farming', fc.farm + ' FARM', fc.watch + ' WATCH \u00b7 ' + fc.skip + ' SKIP \u00b7 first FARM #' + firstFarm.rank),
       kpi('Watchlist covered', DATA.watchlist_rows + ' / ' + DATA.watchlist_size, '+' + DATA.off_list_size + ' off-list \u00b7 ' + DATA.early_size + ' early')),
     el('div', { class: 'integrity-strip' },
       el('b', { text: 'INTEGRITY \u2713 ledger ' + total + '/' + total }),
@@ -179,10 +179,10 @@ function heroParts() {
     el('span', { class: 'eq-chip eq-main', text: 'Expected value' }), el('span', { class: 'eq-op', text: '=' }),
     el('span', { class: 'eq-chip', text: 'peer odds' }), el('span', { class: 'eq-op', text: '\u00d7' }),
     el('span', { class: 'eq-chip', text: 'Huber conditional value' }),
-    el('span', { class: 'eq-note', text: 'size curve \u00d7 category residual \u00d7 missing-date adj. \u00b7 ranges: ' + e.bootstrap_reps + ' bootstrap refits' }));
+    el('span', { class: 'eq-note', text: 'size \u00d7 category \u00d7 missing-date \u00b7 ' + e.bootstrap_reps + ' bootstrap ranges' }));
   var evidence = el('section', { class: 'evidence', 'aria-label': 'Model evidence' },
     el('div', { class: 'evidence-head' }, el('h2', { text: 'Why these numbers can be trusted' }),
-      el('span', { text: 'Every term earns its place out-of-sample \u2014 both slug-hash placebos rejected.' })),
+      el('span', { text: 'Every term earns its place out-of-sample; both placebos rejected.' })),
     el('div', { class: 'ev-grid' },
       termTable('Value terms, added in order', ['Term', 'RMSE log10', 'Median miss', 'P90 miss', ''], valueRows),
       termTable('Odds terms, added in order', ['Term', 'Brier', 'AUC', 'Logloss', ''], oddsRows),
@@ -195,8 +195,8 @@ function heroParts() {
         el('div', { class: 'rh-bars' },
           el('div', { class: 'rh-row' }, el('span', { text: 'P25\u2013P75' }), el('span', { class: 'rh-track' }, el('i', { class: 'rh-stated', style: 'width:50%' }), el('i', { class: 'rh-measured', style: 'width:' + Math.round(rh.inside_p25_p75 * 100) + '%' })), el('b', { text: Math.round(rh.inside_p25_p75 * 100) + '% / 50%' })),
           el('div', { class: 'rh-row' }, el('span', { text: 'P10\u2013P90' }), el('span', { class: 'rh-track' }, el('i', { class: 'rh-stated', style: 'width:80%' }), el('i', { class: 'rh-measured', style: 'width:' + Math.round(rh.inside_p10_p90 * 100) + '%' })), el('b', { text: Math.round(rh.inside_p10_p90 * 100) + '% / 80%' })),
-          el('p', { class: 'note', text: 'Green = measured held-out coverage; outline = stated band. Close, not exact \u2014 bands stay honest.' })),
-        el('p', { class: 'note', text: 'Multiple \u2248 exp(' + e.huber_intercept.toFixed(2) + ')\u00b7TVL^' + e.huber_slope.toFixed(3) + ' on ' + e.live_usable + ' priced comps; scale ' + e.huber_scale.toFixed(3) + '. Size is the signal \u2014 bands stay wide.' }))));
+          el('p', { class: 'note', text: 'Green = measured coverage; outline = stated band. Close, not exact.' })),
+        el('p', { class: 'note', text: 'Multiple \u2248 exp(' + e.huber_intercept.toFixed(2) + ')\u00b7TVL^' + e.huber_slope.toFixed(3) + ' on ' + e.live_usable + ' comps; scale ' + e.huber_scale.toFixed(3) + '. Bands stay wide.' }))));
   return { rail: rail, equation: equation, evidence: evidence };
 }
 function download(name, text, type) {
@@ -386,7 +386,7 @@ function modelSection() {
     el('div', { class: 'grid', style: 'margin-top:8px' },
       el('div', { class: 'card' },
         el('h3', { text: 'One function scores every row' }),
-        el('p', { text: 'Implied value is what the protocol\u2019s token would be worth if the snapshot\u2019s figures held. It follows from the snapshot alone; no protocol name is special-cased and no row is hand-picked.' }),
+        el('p', { text: 'What the token would be worth if snapshot figures held. Snapshot alone; no name special-cased, no row hand-picked.' }),
         el('div', { class: 'formula', text: formula }),
         el('p', { class: 'note', style: 'margin-top:12px', text: 'Category residuals are shrunk toward 1 by 12 pseudo-observations, so one comp never sets a multiple. Chain, growth and maturity terms were tested in ablation and not kept as value terms; growth and age enter through peer odds instead.' })
       ),
@@ -458,7 +458,7 @@ function validationGrid() {
 function residualCard(list) {
   var shown = list.filter(function (c) { return c.comps > 0; }).slice(0, 14);
   var wrap = el('div', { class: 'card' }, el('h3', { text: 'Category residuals \u00b7 value model' }),
-    el('p', { text: 'Shrunk residual multiplier each category carries in the conditional value, with the priced comps behind it.' }));
+    el('p', { text: 'Shrunk category multiplier in conditional value, with comps behind it.' }));
   var body = el('div', { class: 'weight-list' });
   shown.forEach(function (c) {
     body.appendChild(el('div', { class: 'weight-row' },
@@ -472,7 +472,7 @@ function residualCard(list) {
 function rateCard(list) {
   var shown = list.slice(0, 14);
   var wrap = el('div', { class: 'card' }, el('h3', { text: 'Category token rates \u00b7 odds model' }),
-    el('p', { text: 'Share of peers in each category that already record a token, shrunk toward the base rate. One odds feature, not a value multiple.' }));
+    el('p', { text: 'Peers already recording a token, shrunk to base rate. Odds feature only.' }));
   var body = el('div', { class: 'weight-list' });
   shown.forEach(function (c) {
     body.appendChild(el('div', { class: 'weight-row' },
@@ -506,14 +506,13 @@ function openDetail(slug, scroll) {
   );
   var inner = el('div', { class: 'detail-inner' });
   inner.appendChild(el('section', { class: 'detail-section', style: 'margin-top:0' },
-    el('div', { class: 'ai-note', text: 'Records no token in the snapshot: no market cap, no CoinGecko id and no symbol. That is a fact about its record, not a claim it has no token.' })
+    el('div', { class: 'ai-note', text: 'No token in snapshot: no market cap, CoinGecko id or symbol \u2014 a record fact, not proof none exists.' })
   ));
   inner.appendChild(el('div', { class: 'detail-tiles' },
     el('div', { class: 'dtile dtile-main' }, el('span', { text: 'Expected value' }), el('b', { text: fmtUsd(row.implied_value_usd) }), el('small', { text: fmtUsd(row.ev_lo_usd) + '\u2013' + fmtUsd(row.ev_hi_usd) + ' P25\u2013P75' })),
     el('div', { class: 'dtile' }, el('span', { text: 'Peer odds' }), el('b', { text: Math.round(row.peer_odds * 100) + '%' }), el('small', { text: 'if it launches ' + fmtUsd(row.conditional_value_usd) })),
     el('div', { class: 'dtile v-' + row.farm_verdict }, el('span', { text: 'Farm verdict' }), el('b', { text: row.farm_verdict }), el('small', { text: '$' + row.farm_net_per_hour_usd.toFixed(2) + '/h net' })),
     el('div', { class: 'dtile' }, el('span', { text: 'Rank range' }), el('b', { text: '#' + row.rank_lo + '\u2013' + row.rank_hi }), el('small', { text: 'bootstrap 10\u201390th pct' }))));
-  // EV interval, linear to P90: thin P10-P90, thick P25-P75, dot EV.
   var lp = function (v) { return Math.max(0, Math.min(100, v / row.ev_p90_usd * 100)); };
   inner.appendChild(el('div', { class: 'detail-range' },
     el('span', { class: 'range drange', 'aria-hidden': 'true' },
@@ -535,11 +534,11 @@ function openDetail(slug, scroll) {
       eq('Bootstrap rank range', '#' + row.rank_lo + '\u2013' + row.rank_hi),
       eq('Farm verdict', row.farm_verdict + ' $' + row.farm_net_per_hour_usd.toFixed(2) + '/h')
     ),
-    el('p', { class: 'note', style: 'margin-top:4px', text: 'Model ' + DATA.model_version + ' recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(100, row.implied_value_usd * 0.001) ? ', the number board.json carries (to rounding).' : ', which differs from the board: the data is stale.') + ' This is an estimate, not a price and not a forecast.' })
+    el('p', { class: 'note', style: 'margin-top:4px', text: 'Model ' + DATA.model_version + ' recomputes ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(100, row.implied_value_usd * 0.001) ? ' = board.json (rounding).' : ' \u2260 board: data stale.') + ' Estimate, not a price or forecast.' })
   ));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Farm plan' }),
-    el('p', { class: 'note', style: 'margin-bottom:3px', text: 'Category/chain/TVL/age-specific. Cost and time are estimates.' }),
+    el('p', { class: 'note', style: 'margin-bottom:3px', text: 'Category/chain/TVL/age-specific; costs and times estimated.' }),
     el('ol', { class: 'steps' }, (row.farm_steps || []).map(function (s) {
       var at = s.indexOf(' Cost: ');
       var action = at >= 0 ? s.slice(0, at) : s;
