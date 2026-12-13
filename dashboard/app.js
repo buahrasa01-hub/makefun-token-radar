@@ -1,4 +1,4 @@
-// Token Radar (radar-17.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
+// Token Radar (radar-18.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -116,7 +116,7 @@ function header() {
   var farmRows = shown.map(farmCalc).filter(function (f) { return f.verdict === 'FARM'; });
   var farm = farmRows.length, best = farmRows.reduce(function (a, f) { return Math.max(a, f.perHour); }, 0);
   var title = state.verdict === 'all' ? 'Ranked board' : shown.length + ' ' + state.verdict + ' verdicts';
-  var sub = state.verdict === 'all' ? 'No-token protocols, strongest expected value first \u00b7 bar = P10\u2013P90 linear to widest shown, thick = P25\u2013P75, dot = EV.'
+  var sub = state.verdict === 'all' ? 'Strongest expected value first \u00b7 bar = P10\u2013P90 linear to widest shown, thick = P25\u2013P75, dot = EV.'
     : 'Live sandbox: $' + state.deposit / 1000 + 'k deposit \u00b7 ' + state.drop + '% drop share \u00b7 ' + state.horizon + ' wk \u00b7 gas + T-bill hurdle in every verdict.';
   return el('div', { class: 'panel-head' },
     el('div', null, el('h2', { text: title }), el('span', { class: 'sub', text: sub })),
@@ -546,11 +546,11 @@ function openDetail(slug, scroll) {
       eq('Bootstrap rank range', '#' + row.rank_lo + '\u2013' + row.rank_hi),
       eq('Farm verdict', row.farm_verdict + ' $' + row.farm_net_per_hour_usd.toFixed(2) + '/h')
     ),
-    el('p', { class: 'note', style: 'margin-top:6px', text: 'Model ' + DATA.model_version + ' recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(100, row.implied_value_usd * 0.001) ? ', the number board.json carries (to rounding).' : ', which differs from the board: the data is stale.') + ' This is an estimate, not a price and not a forecast.' })
+    el('p', { class: 'note', style: 'margin-top:4px', text: 'Model ' + DATA.model_version + ' recomputes this row as ' + fmtUsd(recomputed) + (Math.abs(recomputed - row.implied_value_usd) <= Math.max(100, row.implied_value_usd * 0.001) ? ', the number board.json carries (to rounding).' : ', which differs from the board: the data is stale.') + ' This is an estimate, not a price and not a forecast.' })
   ));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Farm plan' }),
-    el('p', { class: 'note', style: 'margin-bottom:6px', text: 'Category/chain/TVL/age-specific. Cost and time are estimates.' }),
+    el('p', { class: 'note', style: 'margin-bottom:3px', text: 'Category/chain/TVL/age-specific. Cost and time are estimates.' }),
     el('ol', { class: 'steps' }, (row.farm_steps || []).map(function (s) {
       var at = s.indexOf(' Cost: ');
       var action = at >= 0 ? s.slice(0, at) : s;

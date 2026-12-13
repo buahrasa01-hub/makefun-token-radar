@@ -38,7 +38,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model (radar-17.0)
+## The model (radar-18.0)
 
 Expected value, fitted and held out twice (5-fold + walk-forward) on the snapshot alone; no name special-cased.
 
