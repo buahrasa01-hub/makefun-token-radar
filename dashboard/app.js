@@ -1,5 +1,4 @@
-// Token Radar (radar-14.0): reads window.RADAR (written by main.ts), no network.
-// EV = peer odds x Huber value; held out twice: AUC .845/Brier .153, walk-fwd miss x2.09, placebos rejected; 758 accounted.
+// Token Radar (radar-15.0): reads window.RADAR, no network. EV = peer odds x Huber value; held out twice.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -114,13 +113,14 @@ function uniq(list) { var seen = {}, out = []; list.forEach(function (x) { if (!
 function header() {
   var shown = rowsFor(state.seg);
   var ev = shown.reduce(function (a, r) { return a + r.implied_value_usd; }, 0);
-  var farm = shown.filter(function (r) { return farmCalc(r).verdict === 'FARM'; }).length;
+  var farmRows = shown.map(farmCalc).filter(function (f) { return f.verdict === 'FARM'; });
+  var farm = farmRows.length, best = farmRows.reduce(function (a, f) { return Math.max(a, f.perHour); }, 0);
   var title = state.verdict === 'all' ? 'Ranked board' : shown.length + ' ' + state.verdict + ' verdicts';
   var sub = state.verdict === 'all' ? 'No-token protocols, strongest expected value first \u00b7 bar = P10\u2013P90, thick = P25\u2013P75, dot = EV.'
     : 'Live sandbox: $' + state.deposit / 1000 + 'k deposit \u00b7 ' + state.drop + '% drop share \u00b7 ' + state.horizon + ' wk \u00b7 gas + T-bill hurdle in every verdict.';
   return el('div', { class: 'panel-head' },
     el('div', null, el('h2', { text: title }), el('span', { class: 'sub', text: sub })),
-    el('span', { class: 'sub head-sum', text: shown.length + ' of ' + DATA.board_size + ' rows \u00b7 ' + fmtUsd(ev) + ' EV shown \u00b7 ' + farm + ' FARM \u00b7 click a row: detail + farm plan' }));
+    el('span', { class: 'sub head-sum', text: shown.length + ' of ' + DATA.board_size + ' rows \u00b7 ' + fmtUsd(ev) + ' EV shown \u00b7 ' + farm + ' FARM' + (best ? ' \u00b7 best $' + best.toFixed(2) + '/h' : '') }));
 }
 function heroParts() {
   var e = DATA.evidence, fc = e.farm_counts;
@@ -310,7 +310,7 @@ function boardTable() {
     tr.appendChild(el('td', { class: 'num' }, fmtAge(r.age_days), el('span', { class: 'sub num', text: r.age_days === null ? '' : '(' + fmtInt(r.age_days) + 'd)' })));
     tr.appendChild(el('td', null, el('span', { class: 'odds' }, el('span', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(r.peer_odds * 100) + '%' })), el('b', { text: Math.round(r.peer_odds * 100) + '%' }))));
     tr.appendChild(el('td', { class: 'num', text: fmtUsd(r.conditional_value_usd) }));
-    var lp = function (v) { return Math.max(0, Math.min(100, (Math.log10(Math.max(v, 1e6)) - 6) / (Math.log10(max * 1.7) - 6) * 100)); };
+    var lp = function (v) { return Math.max(0, Math.min(100, (Math.log10(Math.max(v, 2e6)) - 6.3) / (Math.log10(max * 1.7) - 6.3) * 100)); };
     var rng = el('span', { class: 'range', 'aria-hidden': 'true' },
       el('i', { class: 'r90', style: 'left:' + lp(r.ev_p10_usd) + '%;width:' + Math.max(2, lp(r.ev_p90_usd) - lp(r.ev_p10_usd)) + '%' }),
       el('i', { class: 'r75', style: 'left:' + lp(r.ev_lo_usd) + '%;width:' + Math.max(2, lp(r.ev_hi_usd) - lp(r.ev_lo_usd)) + '%' }),
