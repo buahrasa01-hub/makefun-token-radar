@@ -1,4 +1,4 @@
-// Token Radar (radar-22.0): window.RADAR only, no network. EV = peer odds x Huber value.
+// Token Radar (radar-23.0): window.RADAR only, no network. EV = peer odds x Huber value.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -195,8 +195,8 @@ function heroParts() {
         el('div', { class: 'rh-bars' },
           el('div', { class: 'rh-row' }, el('span', { text: 'P25\u2013P75' }), el('span', { class: 'rh-track' }, el('i', { class: 'rh-stated', style: 'width:50%' }), el('i', { class: 'rh-measured', style: 'width:' + Math.round(rh.inside_p25_p75 * 100) + '%' })), el('b', { text: Math.round(rh.inside_p25_p75 * 100) + '% / 50%' })),
           el('div', { class: 'rh-row' }, el('span', { text: 'P10\u2013P90' }), el('span', { class: 'rh-track' }, el('i', { class: 'rh-stated', style: 'width:80%' }), el('i', { class: 'rh-measured', style: 'width:' + Math.round(rh.inside_p10_p90 * 100) + '%' })), el('b', { text: Math.round(rh.inside_p10_p90 * 100) + '% / 80%' })),
-          el('p', { class: 'note', text: 'Green = measured coverage; outline = stated band. Close, not exact.' })),
-        el('p', { class: 'note', text: 'Multiple \u2248 exp(' + e.huber_intercept.toFixed(2) + ')\u00b7TVL^' + e.huber_slope.toFixed(3) + ' on ' + e.live_usable + ' comps; scale ' + e.huber_scale.toFixed(3) + '. Bands stay wide.' }))));
+          el('p', { class: 'note', text: 'Green = measured; outline = stated.' })),
+        el('p', { class: 'note', text: 'Multiple \u2248 exp(' + e.huber_intercept.toFixed(2) + ')\u00b7TVL^' + e.huber_slope.toFixed(3) + ' on ' + e.live_usable + ' comps; scale ' + e.huber_scale.toFixed(3) + '.' }))));
   return { rail: rail, equation: equation, evidence: evidence };
 }
 function download(name, text, type) {
@@ -279,7 +279,7 @@ function boardTable() {
   var thead = el('thead', null, el('tr', null,
     sortable('rank', '# \u00b7 range'), sortable('name', 'Protocol'), sortable('tvl', 'TVL'),
     sortable('change', '7d'), sortable('age', 'No token for'), el('th',{scope:'col',text:'Token odds'}),
-    el('th',{scope:'col',text:'If it launches'}), sortable('implied', 'Expected value \u00b7 P25\u2013P75'),
+    el('th',{scope:'col',text:'If launches'}), sortable('implied', 'Expected value \u00b7 P25\u2013P75'),
     el('th',{scope:'col',text:'Farm verdict'})
   ));
   var tbody = el('tbody', null);
@@ -290,7 +290,7 @@ function boardTable() {
     var badge = el('span', { class: 'badge ' + (r.segment === 'watchlist' ? 'watch' : 'early'), text: r.segment === 'watchlist' ? 'Watchlist' : r.segment === 'off-list' ? 'Off-list' : 'Early' });
     var fc = farmCalc(r);
     tr.appendChild(el('td', { class: 'rank' }, el('b', { text: String(r.rank) }), el('span', { class: 'sub', text: '#' + r.rank_lo + '\u2013' + r.rank_hi })));
-    tr.appendChild(el('td', null, el('span', { class: 'proto' }, el('b', { style: r.name.length > 24 ? 'font-size:12.5px' : null }, r.name, ' ', badge), el('span', { class: 'sub', text: (r.category || 'Uncategorised') + ' \u00b7 ' + r.chain + ' \u00b7 cat \u00d7' + r.category_residual.toFixed(2) + (r.chains.length > 1 ? ' \u00b7 +' + (r.chains.length - 1) + ' chains' : '') }))));
+    tr.appendChild(el('td', null, el('span', { class: 'proto' }, el('b', { style: r.name.length > 24 ? 'font-size:12.5px' : null }, r.name, ' ', badge), el('span', { class: 'sub', text: (r.category || 'Uncategorised') + ' \u00b7 ' + r.chain + ' \u00b7 \u00d7' + r.category_residual.toFixed(2) + (r.chains.length > 1 ? ' \u00b7 +' + (r.chains.length - 1) + ' chains' : '') }))));
     tr.appendChild(el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }));
     tr.appendChild(el('td', { class: 'num ' + pctClass(r.change_7d), text: fmtPct(r.change_7d) }));
     tr.appendChild(el('td', { class: 'num' }, fmtAge(r.age_days), el('span', { class: 'sub num', text: r.age_days === null ? '' : '(' + fmtInt(r.age_days) + 'd)' })));
@@ -360,7 +360,7 @@ function liveTable() {
   });
   var liveN = (DATA.live || []).length, prodN = (DATA.products || []).length;
   return el('section', { class: 'panel', id: 'live' },
-    el('div', { class: 'panel-head' }, el('div', null, el('h2', { text: 'Live tokens \u00b7 priced comps and set-aside products' }), el('span', { class: 'sub', text: 'Tokens that already trade, plus wrapped/staked/bridged/versioned products of one that trades. Neither ranks.' })), el('span', { class: 'sub', text: fmtInt(liveN) + ' live \u00b7 ' + fmtInt(prodN) + ' products' })),
+    el('div', { class: 'panel-head' }, el('div', null, el('h2', { text: 'Live tokens \u00b7 priced comps and set-aside products' }), el('span', { class: 'sub', text: 'Already-trading tokens and their wrapped/staked/bridged products. Neither ranks.' })), el('span', { class: 'sub', text: fmtInt(liveN) + ' live \u00b7 ' + fmtInt(prodN) + ' products' })),
     el('div', { class: 'table-wrap' }, el('table', null, el('thead', null, el('tr', null,
       el('th', { scope: 'col', text: 'Protocol' }), el('th', { scope: 'col', text: 'Category' }), el('th', { scope: 'col', text: 'TVL' }),
       el('th', { scope: 'col', text: 'Market cap' }), el('th', { scope: 'col', text: 'Cap / TVL' }), el('th', { scope: 'col', text: 'Model cap' }), el('th', { scope: 'col', text: 'Actual / model' }), el('th', { scope: 'col', text: '7d' }), el('th', { scope: 'col', text: 'Status' })
@@ -371,14 +371,13 @@ function modelSection() {
   var e = DATA.evidence;
   var formula = [
     'conditional = exp(' + e.huber_intercept.toFixed(3) + ' + ' + e.huber_slope.toFixed(3) + ' \u00d7 ln TVL)  [Huber IRLS, ' + e.live_usable + ' board-like priced comps]',
-    '            \u00d7 category residual (shrunk) \u00d7 missing-date adjustment; bridge/staking/CEX comps excluded',
-    'peer odds   = logistic(age, age^2, log TVL, 7d growth, category rate, Ethereum-primary, major-alt-chain, own-chain, size^2; ridge 0.5) on ' + e.odds_n + ' peers',
+    '\u00d7 category residual (shrunk) \u00d7 missing-date adjustment; bridge/staking/CEX excluded',
+    'peer odds   = logistic(age, age^2, log TVL, 7d growth, category rate, ETH-primary, major-alt, own-chain, size^2; ridge 0.5) on ' + e.odds_n + ' peers',
     'expected    = conditional \u00d7 peer odds        rank range = bootstrap 10\u201390th pct, ' + e.bootstrap_reps + ' refits',
-    '',
-    'HELD OUT TWICE (5-fold + walk-forward, deterministic): Huber median |log error| ' + e.huber_heldout_median_log_error.toFixed(3) + ' vs TVL\u00d70.2 baseline ' + e.baseline_heldout_median_log_error.toFixed(3),
+    'HELD OUT TWICE (5-fold + walk-fwd): Huber median |log err| ' + e.huber_heldout_median_log_error.toFixed(3) + ' vs TVL\u00d70.2 baseline ' + e.baseline_heldout_median_log_error.toFixed(3),
     'peer odds AUC ' + e.odds_auc_heldout.toFixed(3) + ', Brier ' + e.odds_brier_heldout.toFixed(3) + '  (n=' + e.odds_n + ', rates in-fold; walk-fwd AUC ' + e.odds_walkfwd_auc.toFixed(3) + ', Brier ' + e.odds_walkfwd_brier.toFixed(3) + ')',
-    'value miss: 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 leave-one-out \u00d7' + e.loo_miss_factor.toFixed(2) + ' \u00b7 walk-forward \u00d7' + e.walkfwd_miss_factor.toFixed(2) + ' (n=' + e.walkfwd_n + '), all on the same ' + e.live_usable + ' comps',
-    'integrity strip: ' + e.integrity.protocols + ' protocols \u00b7 ' + e.integrity.pre_token + ' pre-token \u00b7 ' + e.integrity.live_usable + ' live usable \u00b7 ' + e.integrity.missing_listed_at + ' missing listed_at \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs',
+    'value miss: 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 leave-one-out \u00d7' + e.loo_miss_factor.toFixed(2) + ' \u00b7 walk-forward \u00d7' + e.walkfwd_miss_factor.toFixed(2) + ' (n=' + e.walkfwd_n + '), same ' + e.live_usable + ' comps',
+    'integrity: ' + e.integrity.protocols + ' protocols \u00b7 ' + e.integrity.pre_token + ' pre-token \u00b7 ' + e.integrity.live_usable + ' live usable \u00b7 ' + e.integrity.missing_listed_at + ' missing listed_at \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs',
     'farm: ' + e.farm_assumptions
   ].join('\n');
   return el('section', { class: 'section', id: 'model' },
@@ -388,7 +387,7 @@ function modelSection() {
         el('h3', { text: 'One function scores every row' }),
         el('p', { text: 'Snapshot alone; no name special-cased, no row hand-picked.' }),
         el('div', { class: 'formula', text: formula }),
-        el('p', { class: 'note', style: 'margin-top:12px', text: 'Residuals shrink toward 1 (12 pseudo-observations); one comp never sets a multiple. Growth and age enter through peer odds.' })
+        el('p', { class: 'note', style: 'margin-top:12px', text: 'Residuals shrink to 1 (12 pseudo-obs); one comp never sets a multiple.' })
       ),
       residualCard(e.category_residuals),
       rateCard(e.category_token_rates)
@@ -551,9 +550,11 @@ function openDetail(slug, scroll) {
   ));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Record' }),
-    el('div', { class: 'equation' },
+    el('div', { class: 'equation eq2' },
       eq('Slug', row.slug),
+      eq('Segment', row.segment),
       eq('First listed', row.listed_at || 'not recorded'),
+      eq('TVL 7d', fmtPct(row.change_7d)),
       eq('Symbol recorded', 'none'),
       eq('Chains', row.chains.length ? row.chains.join(', ') : 'not recorded')
     )
