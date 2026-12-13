@@ -1,6 +1,5 @@
-// Token Radar (radar-13.0): reads window.RADAR (written by main.ts), no network.
-// EV = peer odds x Huber conditional value; held out twice (5-fold + walk-forward): AUC 0.845 / Brier 0.153, walk-fwd miss x2.09, placebos rejected.
-// 198 ranked (40 watchlist + 20 off-list + 138 early); 758 accounted; farm verdicts recompute live (gas + T-bill hurdle).
+// Token Radar (radar-14.0): reads window.RADAR (written by main.ts), no network.
+// EV = peer odds x Huber value; held out twice: AUC .845/Brier .153, walk-fwd miss x2.09, placebos rejected; 758 accounted.
 (function () {
 'use strict';
 var DATA = window.RADAR;
@@ -113,13 +112,15 @@ function uniqueCategories() { return uniq(DATA.rows.map(function (r) { return r.
 function uniqueChains() { return uniq(DATA.rows.reduce(function (acc, r) { return acc.concat(r.chains); }, [])); }
 function uniq(list) { var seen = {}, out = []; list.forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } }); return out.sort(); }
 function header() {
-  var biggest = DATA.rows[0];
-  var max = biggest ? biggest.implied_value_usd : 1;
-  var head = el('div', { class: 'panel-head' },
-    el('div', null, el('h2', { text: 'Ranked board' }), el('span', { class: 'sub', text: 'Every protocol whose record carries no token, strongest implied value first.' })),
-    el('span', { class: 'sub', text: fmtInt(rowsFor(state.seg).length) + ' of ' + DATA.board_size + ' rows \u00b7 ' + fmtUsd(DATA.evidence.board_tvl_usd) + ' TVL \u00b7 ' + fmtUsd(DATA.evidence.board_ev_usd) + ' implied \u00b7 click a row: detail + farm plan' })
-  );
-  return head;
+  var shown = rowsFor(state.seg);
+  var ev = shown.reduce(function (a, r) { return a + r.implied_value_usd; }, 0);
+  var farm = shown.filter(function (r) { return farmCalc(r).verdict === 'FARM'; }).length;
+  var title = state.verdict === 'all' ? 'Ranked board' : shown.length + ' ' + state.verdict + ' verdicts';
+  var sub = state.verdict === 'all' ? 'No-token protocols, strongest expected value first \u00b7 bar = P10\u2013P90, thick = P25\u2013P75, dot = EV.'
+    : 'Live sandbox: $' + state.deposit / 1000 + 'k deposit \u00b7 ' + state.drop + '% drop share \u00b7 ' + state.horizon + ' wk \u00b7 gas + T-bill hurdle in every verdict.';
+  return el('div', { class: 'panel-head' },
+    el('div', null, el('h2', { text: title }), el('span', { class: 'sub', text: sub })),
+    el('span', { class: 'sub head-sum', text: shown.length + ' of ' + DATA.board_size + ' rows \u00b7 ' + fmtUsd(ev) + ' EV shown \u00b7 ' + farm + ' FARM \u00b7 click a row: detail + farm plan' }));
 }
 function heroParts() {
   var e = DATA.evidence, fc = e.farm_counts;
@@ -181,7 +182,7 @@ function heroParts() {
     el('span', { class: 'eq-note', text: 'size curve \u00d7 category residual \u00d7 missing-date adj. \u00b7 ranges: ' + e.bootstrap_reps + ' bootstrap refits' }));
   var evidence = el('section', { class: 'evidence', 'aria-label': 'Model evidence' },
     el('div', { class: 'evidence-head' }, el('h2', { text: 'Why these numbers can be trusted' }),
-      el('span', { text: 'Every term earns its place out-of-sample, or it is thrown out.' })),
+      el('span', { text: 'Every term earns its place out-of-sample \u2014 both slug-hash placebos rejected.' })),
     el('div', { class: 'ev-grid' },
       termTable('Value terms, added in order', ['Term', 'RMSE log10', 'Median miss', 'P90 miss', ''], valueRows),
       termTable('Odds terms, added in order', ['Term', 'Brier', 'AUC', 'Logloss', ''], oddsRows),
@@ -309,8 +310,12 @@ function boardTable() {
     tr.appendChild(el('td', { class: 'num' }, fmtAge(r.age_days), el('span', { class: 'sub num', text: r.age_days === null ? '' : '(' + fmtInt(r.age_days) + 'd)' })));
     tr.appendChild(el('td', null, el('span', { class: 'odds' }, el('span', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.round(r.peer_odds * 100) + '%' })), el('b', { text: Math.round(r.peer_odds * 100) + '%' }))));
     tr.appendChild(el('td', { class: 'num', text: fmtUsd(r.conditional_value_usd) }));
-    var width = Math.max(2, Math.round((r.implied_value_usd / max) * 100));
-    tr.appendChild(el('td', null, el('span', { class: 'implied' }, el('b', { text: fmtUsd(r.implied_value_usd) }), el('span', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + width + '%' }))), el('span', { class: 'sub num', text: fmtUsd(r.ev_lo_usd) + '\u2013' + fmtUsd(r.ev_hi_usd) + ' \u00b7 P10\u2013P90 ' + fmtUsd(r.ev_p10_usd) + '\u2013' + fmtUsd(r.ev_p90_usd) })));
+    var lp = function (v) { return Math.max(0, Math.min(100, (Math.log10(Math.max(v, 1e6)) - 6) / (Math.log10(max * 1.7) - 6) * 100)); };
+    var rng = el('span', { class: 'range', 'aria-hidden': 'true' },
+      el('i', { class: 'r90', style: 'left:' + lp(r.ev_p10_usd) + '%;width:' + Math.max(2, lp(r.ev_p90_usd) - lp(r.ev_p10_usd)) + '%' }),
+      el('i', { class: 'r75', style: 'left:' + lp(r.ev_lo_usd) + '%;width:' + Math.max(2, lp(r.ev_hi_usd) - lp(r.ev_lo_usd)) + '%' }),
+      el('i', { class: 'rdot', style: 'left:' + lp(r.implied_value_usd) + '%' }));
+    tr.appendChild(el('td', null, el('span', { class: 'implied' }, el('b', { text: fmtUsd(r.implied_value_usd) }), rng), el('span', { class: 'sub num', text: fmtUsd(r.ev_lo_usd) + '\u2013' + fmtUsd(r.ev_hi_usd) + ' \u00b7 P10\u2013P90 ' + fmtUsd(r.ev_p10_usd) + '\u2013' + fmtUsd(r.ev_p90_usd) })));
     tr.appendChild(el('td', null, el('span', { class: 'badge verdict-badge v-' + fc.verdict, text: fc.verdict }), el('span', { class: 'sub num', text: (fc.perHour >= 0 ? '$' : '\u2212$') + Math.abs(fc.perHour).toFixed(2) + '/h net' })));
     tbody.appendChild(tr);
   });
@@ -524,7 +529,7 @@ function openDetail(slug, scroll) {
     el('div', { class: 'dtile' }, el('span', { text: 'Rank range' }), el('b', { text: '#' + row.rank_lo + '\u2013' + row.rank_hi }), el('small', { text: 'bootstrap 10\u201390th pct' }))));
   inner.appendChild(el('section', { class: 'detail-section' },
     el('h3', { text: 'Implied value' }),
-    el('div', { class: 'equation' },
+    el('div', { class: 'equation eq2' },
       eq('TVL', fmtUsd(row.tvl_usd)),
       eq('Size curve (Huber)', fmtUsd(row.size_curve_value_usd)),
       eq('Category residual', (row.category || 'Uncategorised') + '  \u00d7 ' + row.category_residual.toFixed(3)),
