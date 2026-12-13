@@ -1,4 +1,4 @@
-// Token Radar (radar-20.0): window.RADAR only, no network. EV = peer odds x Huber value.
+// Token Radar (radar-21.0): window.RADAR only, no network. EV = peer odds x Huber value.
 (function () {
 'use strict';
 var DATA = window.RADAR;
