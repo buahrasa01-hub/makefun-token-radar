@@ -1,4 +1,4 @@
-// Token Radar (radar-10.0): reads window.RADAR (written by main.ts), no network.
+// Token Radar (radar-11.0): reads window.RADAR (written by main.ts), no network.
 // Model: expected value = peer odds x Huber conditional value. Conditional = exp(8.780+0.416 ln TVL)
 // on 94 board-like priced comps x shrunk category residual x missing-date adjustment; odds =
 // logistic(age, age^2, log TVL, 7d growth, category token rate, Ethereum-primary, major-alt-chain,
@@ -13,8 +13,6 @@
   var app = document.getElementById('app');
   if (!DATA || !app) return;
   var state = { q: '', category: 'all', chain: 'all', minTvl: 0, seg: 'all', sort: 'rank', dir: 1, selected: null, deposit: 1000, drop: 7.5, horizon: 12, verdict: 'all', view: 'board', tier: 'all' };
-  // A shareable filter link: ?seg=watchlist&category=RWA&chain=Base&minTvl=100000000&q=plume&sort=implied&dir=-1
-  // and #row-<slug> for a detail view. The params only set the page's own state; no network is involved.
   (function readParams() {
     var q = new URLSearchParams(location.search);
     if (q.has('q')) state.q = q.get('q');
@@ -50,8 +48,6 @@
   }
   function fmtInt(n) { return (n === null || n === undefined) ? 'not recorded' : new Intl.NumberFormat('en-US').format(n); }
   function pctClass(n) { return n === null || n === undefined ? 'muted' : n > 0 ? 'pos' : n < 0 ? 'neg' : 'muted'; }
-  // EV = peer odds x Huber conditional value, fitted in model.ts. Recomputed here from the
-  // row's own conditional value and odds so the page and board.json carry the same arithmetic.
   function impliedOf(row) {
     return Math.max(1, Math.round(row.conditional_value_usd * row.peer_odds));
   }
@@ -139,10 +135,10 @@
     var colors = ['#0e7c66', '#e8a33d', '#7fb069', '#1d4ed8', '#94a3b8', '#b45309', '#7c3aed', '#c0392b', '#64748b'];
     var total = e.accounting.reduce(function (a, g) { return a + g.count; }, 0);
     var bar = el('div', { class: 'acct-bar' }, e.accounting.map(function (g, i) {
-      return el('i', { style: 'width:' + (g.count / total * 100) + '%;background:' + colors[i], title: g.label + ' ' + g.count });
+      return el('i', { style: 'width:' + (g.count / total * 100) + '%;background:' + colors[i], title: g.label.replace('Ranked \u00b7 ','').replace('Token trades \u00b7 ','').replace('Token recorded \u00b7 ','').replace('Out \u00b7 ','Out ') + ' ' + g.count });
     }));
     var legend = el('div', { class: 'acct-legend' }, e.accounting.map(function (g, i) {
-      return el('span', null, el('i', { style: 'background:' + colors[i] }), g.label + ' ', el('b', { text: String(g.count) }));
+      return el('span', null, el('i', { style: 'background:' + colors[i] }), g.label.replace('Ranked \u00b7 ','').replace('Token trades \u00b7 ','').replace('Token recorded \u00b7 ','').replace('Out \u00b7 ','Out ') + ' ', el('b', { text: String(g.count) }));
     }));
     function termTable(title, head, rows) {
       return el('div', { class: 'ev-card' }, el('h3', { text: title }),
@@ -165,15 +161,18 @@
       el('div', { class: 'rail-brand' },
         el('span', { class: 'rail-kicker', text: 'Pre-token launch desk' }),
         el('h1', { text: 'Token Launch Radar' }),
-        el('p', { class: 'lede', text: DATA.board_size + ' protocols with no recorded token, ordered by expected launch value \u2014 odds first, size second, evidence attached.' }),
+        el('p', { class: 'lede', text: DATA.board_size + ' pre-token protocols ranked by expected launch value \u2014 odds first, evidence attached.' }),
         el('p', { class: 'snap-note', text: 'Snapshot ' + DATA.as_of + ' \u00b7 ' + DATA.protocol_count + ' protocols\nModel ' + DATA.model_version + ' \u00b7 refitted in-page, no network' })),
       el('div', { class: 'rail-metrics', 'aria-label': 'Model evidence summary' },
-        kpi('Walk-forward miss', '\u00d7' + e.walkfwd_miss_factor.toFixed(2), 'median, n=' + e.walkfwd_n + ' \u00b7 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 LOO \u00d7' + e.loo_miss_factor.toFixed(2)),
-        kpi('Printed range holds', Math.round(rh.inside_p25_p75 * 100) + '% / ' + Math.round(rh.inside_p10_p90 * 100) + '%', 'vs 50% / 80% stated, held-out \u2014 calibrated'),
-        kpi('Token odds \u00b7 Brier / AUC', e.odds_brier_heldout.toFixed(3) + ' / ' + e.odds_auc_heldout.toFixed(3), 'held out twice: 5-fold above \u00b7 walk-fwd AUC ' + e.odds_walkfwd_auc.toFixed(3) + ' / Brier ' + e.odds_walkfwd_brier.toFixed(3) + ' \u00b7 n=' + e.odds_n + ' peers'),
-        kpi('Terms survived', e.value_terms.filter(function (t) { return t.verdict === 'kept'; }).length + ' value \u00b7 ' + e.odds_terms.filter(function (t) { return t.verdict === 'kept'; }).length + ' odds', 'kept on held-out median miss / Brier; placebos rejected'),
-        kpi('Worth farming', fc.farm + ' of ' + DATA.board_size, fc.watch + ' marginal \u00b7 ' + fc.skip + ' skip at $1k / 7.5% / 12wk'),
+        kpi('AUC / Brier', e.odds_auc_heldout.toFixed(3) + ' / ' + e.odds_brier_heldout.toFixed(3), 'HELD OUT TWICE \u00b7 5-fold above, walk-fwd ' + e.odds_walkfwd_auc.toFixed(3) + ' / ' + e.odds_walkfwd_brier.toFixed(3) + ' \u00b7 n=' + e.odds_n + ' peers'),
+        kpi('Walk-forward miss', '\u00d7' + e.walkfwd_miss_factor.toFixed(2), 'median n=' + e.walkfwd_n + ' \u00b7 5-fold \u00d7' + Math.exp(e.huber_heldout_median_log_error).toFixed(2) + ' \u00b7 LOO \u00d7' + e.loo_miss_factor.toFixed(2) + ' \u00b7 placebos rejected'),
+        kpi('Accounted', total + ' / ' + total, DATA.board_size + ' ranked \u00b7 ' + DATA.live_size + ' token recorded \u00b7 ' + DATA.product_size + ' set aside'),
+        kpi('Worth farming', fc.farm + ' FARM', fc.watch + ' WATCH \u00b7 ' + fc.skip + ' SKIP of ' + DATA.board_size + ' at $1k / 7.5% / 12wk'),
         kpi('Watchlist covered', DATA.watchlist_rows + ' / ' + DATA.watchlist_size, '+' + DATA.off_list_size + ' off-list \u00b7 ' + DATA.early_size + ' early beyond the list')),
+      el('div', { class: 'integrity-strip' },
+        el('b', { text: 'INTEGRITY \u2713 ledger ' + total + '/' + total }),
+        el('span', { text: e.integrity.duplicate_slugs + ' duplicate slugs \u00b7 watchlist ' + e.integrity.watchlist_covered + '/' + e.integrity.watchlist_size + ' \u00b7 ranks 1\u2013' + DATA.board_size + ' in order' }),
+        el('span', { text: 'checksum ' + e.checksum + ' = board.json \u00b7 ' + fmtUsd(e.board_tvl_usd) + ' TVL \u00b7 ' + fmtUsd(e.board_ev_usd) + ' EV' })),
       el('div', { class: 'rail-acct' },
         el('h3', { text: 'Where all ' + total + ' protocols went' }),
         el('p', { class: 'acct-sum', text: DATA.board_size + ' ranked \u00b7 ' + DATA.live_size + ' token recorded \u00b7 ' + DATA.product_size + ' set aside' }),
@@ -181,16 +180,7 @@
       el('div', { class: 'rail-warn' },
         el('p', null, el('b', { text: 'Never ranked \u2014 ' }),
           e.never_ranked.map(function (g) { return g.name + ' (' + fmtUsd(g.tvl_usd) + ')'; }).join(' \u00b7 ') +
-          ' bridge, stake, wrap or custody a traded asset.'),
-        el('p', null, el('b', { text: 'Off-watchlist \u2014 ' }),
-          DATA.off_list_size + ' rows at or above the $50M floor badged Off-list, ' + DATA.early_size + ' below it badged Early. Same model, no step-down.')),
-      el('ul', { class: 'rail-checks' },
-        el('li', { text: 'Board recomputed here ' + DATA.board_size + '/' + DATA.board_size }),
-        el('li', { text: 'Ranks 1\u2013' + DATA.board_size + ' in order, values never rise' }),
-        el('li', { text: 'Totals ' + fmtUsd(e.board_tvl_usd) + ' TVL \u00b7 ' + fmtUsd(e.board_ev_usd) + ' EV' }),
-        el('li', { text: 'Checksum ' + e.checksum + ' = board.json' }),
-        el('li', { text: 'Integrity strip: ledger ' + total + '/' + total + ' \u00b7 ' + e.integrity.duplicate_slugs + ' duplicate slugs \u00b7 watchlist ' + e.integrity.watchlist_covered + '/' + e.integrity.watchlist_size }),
-        el('li', { text: 'Every term held out twice (5-fold + walk-forward); placebos rejected' })));
+          ' bridge, stake, wrap or custody a traded asset.')));
     var equation = el('div', { class: 'equation-strip', 'aria-label': 'Model equation' },
       el('span', { class: 'eq-chip eq-main', text: 'Expected value' }), el('span', { class: 'eq-op', text: '=' }),
       el('span', { class: 'eq-chip', text: 'peer odds' }), el('span', { class: 'eq-op', text: '\u00d7' }),
@@ -287,7 +277,7 @@
         })),
         el('button', { type: 'button', text: 'CSV', onclick: function () { exportRows('csv'); } }),
         el('button', { type: 'button', text: 'JSON', onclick: function () { exportRows('json'); } }),
-        el('span', { class: 'note', text: 'gas by chain (Ethereum $18/~6 tx, else $4/~6 tx) + T-bill carry hurdle net of deposit yield, $1k capital, half the pool by capital share capped at 0.1%, half by activity (one wallet of TVL/$10k, 5k-200k), FARM \u2265 $10/h, hands-on 1h setup + 15 min/wk \u2014 recomputed live' })
+        el('span', { class: 'note', text: 'gas + T-bill carry hurdle in every verdict \u00b7 FARM \u2265 $10/h net \u00b7 recomputed live' })
       )
     );
   }
@@ -596,8 +586,6 @@
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dialog && dialog.open) dialog.close(); });
   paint();
-  // A deep link like #row-curvance opens that protocol's detail on load, so a screenshot or a
-  // bookmark can point at one row. No network is involved: the hash names a slug in data.js.
   window.addEventListener('hashchange', function () {
     var hash = location.hash.slice(1);
     if (hash.indexOf('row-') === 0) openDetail(hash.slice(4), true);

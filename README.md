@@ -38,7 +38,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../token-radar-01-ki
 output. Before it writes anything, it checks its own board against the gate (`boardIssue`) and exits `1`
 with a clear message when the board would fail.
 
-## The model (radar-10.0)
+## The model (radar-11.0)
 
 Expected value, fitted and held out twice (5-fold + walk-forward) on the snapshot alone; no name special-cased.
 
@@ -112,7 +112,7 @@ main.ts                     entry point: read, score, write, copy, dossier
 lib/model.ts                the model, the farm plans, the board and the parser
 vendor/makefun-board.ts     the scorer's own dossier library (copied from the kit, unchanged)
 dashboard/                  the static page
-screenshots/                three renders of the page
+screenshots/                four renders of the page
 .makefun/owner.json         the payout wallet
 LICENSE                     MIT
 ```
